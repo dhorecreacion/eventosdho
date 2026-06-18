@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <link rel="icon" href="logo-dho.ico" type="image/x-icon"/>
+  <title>Eventos | DHO</title>
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+  <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;700;800&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="estilos.css"/>
+</head>
+<body>
+
+<!-- ── Header ── -->
+<header class="site-header">
+  <div class="header-inner">
+    <div class="header-top-row">
+
+      <div class="brand">
+        <div class="header-logos">
+          <img src="logo-bateas.png" alt="Bateas"/>
+          <img src="logo-dho.png" alt="DHO"/>
+        </div>
+        <div class="brand-divider"></div>
+        <div class="brand-text">
+          <h1>Eventos DHO</h1>
+          <p id="userEmail" style="font-size:0.75rem; color:var(--muted)">Cargando...</p>
+        </div>
+      </div>
+
+      <div style="display:flex; align-items:center; gap:8px; flex-shrink:0">
+        <button class="btn primary" id="btnNuevoEvento" style="display:flex; align-items:center; gap:5px">
+          <span class="material-symbols-outlined" style="font-size:16px">add</span>
+          Nuevo evento
+        </button>
+        <button class="btn danger" id="btnLogout" style="display:flex; align-items:center; gap:5px">
+          <span class="material-symbols-outlined" style="font-size:16px">logout</span>
+          Salir
+        </button>
+      </div>
+
+    </div>
+  </div>
+</header>
+
+<!-- ── Contenido ── -->
+<div class="wrap">
+
+  <!-- Cargando -->
+  <div id="stateLoading" style="text-align:center; padding:64px 0; color:var(--muted)">
+    <span class="material-symbols-outlined" style="font-size:2.4rem; display:block; margin-bottom:10px; opacity:0.35">hourglass_top</span>
+    <p style="font-size:0.88rem">Cargando eventos...</p>
+  </div>
+
+  <!-- Sin eventos -->
+  <div id="stateEmpty" style="display:none; text-align:center; padding:64px 0; color:var(--muted)">
+    <span class="material-symbols-outlined" style="font-size:2.4rem; display:block; margin-bottom:10px; opacity:0.35">event_busy</span>
+    <p style="font-size:0.88rem">No hay eventos. Crea el primero con el botón <b>Nuevo evento</b>.</p>
+  </div>
+
+  <!-- Grid -->
+  <div id="eventosGrid" style="display:none; grid-template-columns:repeat(auto-fill, minmax(270px, 1fr)); gap:16px"></div>
+
+</div>
+
+<!-- ── Toast ── -->
+<div id="toast" style="
+  position:fixed; bottom:24px; left:50%; transform:translateX(-50%) translateY(20px);
+  background:var(--text); color:#fff; padding:10px 18px; border-radius:10px;
+  font-size:0.84rem; opacity:0; transition:opacity .25s, transform .25s;
+  pointer-events:none; z-index:999; white-space:nowrap; max-width:90vw; text-align:center
+"></div>
+
+<!-- ── Modal: Nuevo evento ── -->
+<div id="modalNuevo" class="modal-overlay">
+  <div class="modal-box" style="max-width:420px; max-height:none">
+
+    <div class="modal-head">
+      <h2>Crear nuevo evento</h2>
+      <button class="btn" id="btnCerrarNuevo" style="padding:6px 10px">✕</button>
+    </div>
+
+    <label for="inputSlug">Clave del evento <span style="color:var(--muted); font-weight:400">(sin espacios)</span></label>
+    <input id="inputSlug" placeholder="Ej: navidad, aniversario, halloween" autocomplete="off"/>
+    <p style="font-size:0.75rem; color:var(--muted); margin:5px 0 0">
+      Ruta en Firebase: <b>/eventos/<span id="previewSlug" style="color:var(--blue)">...</span></b>
+    </p>
+
+    <label for="inputNombre" style="margin-top:14px">Nombre para mostrar</label>
+    <input id="inputNombre" placeholder="Ej: Navidad 2026"/>
+
+    <div style="
+      margin-top:14px; padding:10px 12px; border-radius:10px;
+      background:rgba(225,29,72,.06); border:1px solid rgba(225,29,72,.2);
+      display:flex; gap:8px; align-items:flex-start; font-size:0.8rem; color:var(--danger)
+    ">
+      <span class="material-symbols-outlined" style="font-size:16px; flex-shrink:0; margin-top:1px">info</span>
+      <span>El evento se creará en la base de datos, pero aún <b>faltará vincular una vista HTML</b> para gestionarlo.</span>
+    </div>
+
+    <p id="errorNuevo" style="display:none; font-size:0.78rem; color:var(--danger); margin-top:10px"></p>
+
+    <div style="margin-top:16px; display:flex; gap:10px; flex-wrap:wrap">
+      <button class="btn primary" id="btnCrearEvento">
+        <span class="material-symbols-outlined" style="font-size:15px; vertical-align:middle">add_circle</span>
+        Crear evento
+      </button>
+      <button class="btn" id="btnCancelNuevo">Cancelar</button>
+    </div>
+
+  </div>
+</div>
+
+<script type="module">
+  import { auth, rtdb } from './firebase-config.js';
+  import { onAuthStateChanged, signOut }          from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+  import { ref, onValue, set }                    from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
+
+  /* ── Mapa evento → página HTML ── */
+  const PAGINAS = {
+    cumple: 'cumple.html',
+    diapadre: 'padre.html',
+    // navidad: 'navidad.html',   ← agregar cuando exista la vista
+  };
+
+  const ICONOS = {
+    cumple:      'cake',
+    navidad:     'celebration',
+    halloween:   'jack_o_lantern',
+    aniversario: 'stars',
+  };
+
+  /* ── Toast ── */
+  let toastTimer;
+  function showToast(msg, ms = 3000) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.style.opacity = '1';
+    el.style.transform = 'translateX(-50%) translateY(0)';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      el.style.opacity = '0';
+      el.style.transform = 'translateX(-50%) translateY(20px)';
+    }, ms);
+  }
+
+  /* ── Helpers ── */
+  function icono(nombre) { return ICONOS[nombre.toLowerCase()] ?? 'event'; }
+
+  function titulo(nombre, meta) {
+    return meta?.nombre || (nombre.charAt(0).toUpperCase() + nombre.slice(1).replace(/_/g, ' '));
+  }
+
+  function fechaCorta(iso) {
+    if (!iso) return '—';
+    return new Date(iso).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' });
+  }
+
+  function escHtml(s) {
+    return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function toSlug(s) {
+    return s.trim().toLowerCase().replace(/\s+/g,'_').replace(/[^a-z0-9_]/g,'');
+  }
+
+  /* ── Render ── */
+  function renderEventos(data) {
+    const grid    = document.getElementById('eventosGrid');
+    const loading = document.getElementById('stateLoading');
+    const empty   = document.getElementById('stateEmpty');
+
+    loading.style.display = 'none';
+
+    const nombres = Object.keys(data);
+    if (!nombres.length) { empty.style.display = 'block'; return; }
+
+    empty.style.display = 'none';
+    grid.style.display  = 'grid';
+
+    grid.innerHTML = nombres.map(nombre => {
+      const entradas   = data[nombre] ?? {};
+      /* filtrar metadatos internos */
+      const valores    = Object.entries(entradas)
+        .filter(([k]) => k !== '__meta')
+        .map(([, v]) => v);
+      const meta       = entradas.__meta ?? null;
+      const entregados = valores.filter(e => e && typeof e === 'object' && e.entregado === true).length;
+      const total      = (meta?.total != null && meta.total > 0) ? meta.total : null;
+      // Math.ceil para que 1 entrega siempre muestre al menos 1% y nunca quede en 0%
+      const pct        = (total && entregados > 0) ? Math.max(1, Math.ceil((entregados / total) * 100)) : 0;
+      const pendientes = total != null ? Math.max(0, total - entregados) : null;
+
+      const ultimaFecha = valores
+        .map(e => e?.timestamp).filter(Boolean).sort().at(-1);
+
+      const tienePagina = !!PAGINAS[nombre];
+
+      const chipLabel  = total != null ? `${entregados} / ${total}` : `${entregados} entregados`;
+      const barraHTML  = total != null
+        ? `<div>
+            <div style="height:6px; background:var(--border); border-radius:4px; overflow:hidden">
+              <div style="height:100%; width:${pct}%; background:var(--blue); border-radius:4px; transition:width .6s ease"></div>
+            </div>
+            <p style="font-size:0.75rem; color:var(--muted); margin:5px 0 0">
+              ${pct}% completado · ${pendientes} pendiente${pendientes !== 1 ? 's' : ''}
+            </p>
+          </div>`
+        : `<p style="font-size:0.75rem; color:var(--muted); margin:0">
+             Abre la app del evento para calcular el total de elegibles.
+           </p>`;
+
+      return `
+        <div class="card" style="display:flex; flex-direction:column; gap:14px">
+
+          <div class="cardhead" style="margin-bottom:0">
+            <div style="display:flex; align-items:center; gap:8px; min-width:0">
+              <span class="material-symbols-outlined" style="font-size:1.35rem; color:var(--blue); flex-shrink:0">${escHtml(icono(nombre))}</span>
+              <h2 style="font-size:1rem; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap">${escHtml(titulo(nombre, meta))}</h2>
+            </div>
+            <span class="chip">${chipLabel}</span>
+          </div>
+
+          ${barraHTML}
+
+          <p style="font-size:0.76rem; color:var(--muted); margin:0; display:flex; align-items:center; gap:4px">
+            <span class="material-symbols-outlined" style="font-size:14px; opacity:.55">schedule</span>
+            Última entrega: <b style="color:var(--text)">${escHtml(fechaCorta(ultimaFecha))}</b>
+          </p>
+
+          ${tienePagina
+            ? `<a href="${escHtml(PAGINAS[nombre])}" class="btn primary"
+                 style="display:flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;margin-top:auto">
+                 <span class="material-symbols-outlined" style="font-size:16px">manage_accounts</span>
+                 Gestionar
+               </a>`
+            : `<button class="btn" data-sin-vista="${escHtml(nombre)}"
+                 style="display:flex;align-items:center;justify-content:center;gap:6px;margin-top:auto;
+                        color:var(--danger);border-color:rgba(225,29,72,.3)">
+                 <span class="material-symbols-outlined" style="font-size:16px">construction</span>
+                 Gestionar
+               </button>`
+          }
+
+        </div>
+      `;
+    }).join('');
+
+    /* clic en eventos sin vista */
+    grid.querySelectorAll('[data-sin-vista]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        showToast(`⚠ Falta crear la vista para "${btn.dataset.sinVista}"`);
+      });
+    });
+  }
+
+  /* ── Auth guard ── */
+  onAuthStateChanged(auth, user => {
+    if (!user) { window.location.href = 'index.html'; return; }
+    document.getElementById('userEmail').textContent = user.email;
+
+    onValue(ref(rtdb, 'eventos'), snap => {
+      renderEventos(snap.val() ?? {});
+    }, err => {
+      document.getElementById('stateLoading').innerHTML = `
+        <span class="material-symbols-outlined" style="font-size:2rem;color:var(--danger);display:block;margin-bottom:8px">error</span>
+        <p style="color:var(--danger);font-size:0.84rem">Error: ${escHtml(err.code ?? err.message)}</p>`;
+    });
+  });
+
+  /* ── Logout ── */
+  document.getElementById('btnLogout').addEventListener('click', async () => {
+    await signOut(auth);
+    window.location.href = 'index.html';
+  });
+
+  /* ── Modal nuevo evento ── */
+  const modalNuevo  = document.getElementById('modalNuevo');
+  const inputSlug   = document.getElementById('inputSlug');
+  const inputNombre = document.getElementById('inputNombre');
+  const previewSlug = document.getElementById('previewSlug');
+  const errorNuevo  = document.getElementById('errorNuevo');
+
+  function abrirModal() {
+    inputSlug.value   = '';
+    inputNombre.value = '';
+    previewSlug.textContent = '...';
+    errorNuevo.style.display = 'none';
+    modalNuevo.classList.add('open');
+    inputSlug.focus();
+  }
+  function cerrarModal() { modalNuevo.classList.remove('open'); }
+
+  document.getElementById('btnNuevoEvento').addEventListener('click', abrirModal);
+  document.getElementById('btnCerrarNuevo').addEventListener('click', cerrarModal);
+  document.getElementById('btnCancelNuevo').addEventListener('click', cerrarModal);
+  modalNuevo.addEventListener('click', e => { if (e.target === modalNuevo) cerrarModal(); });
+
+  inputSlug.addEventListener('input', () => {
+    previewSlug.textContent = toSlug(inputSlug.value) || '...';
+  });
+
+  document.getElementById('btnCrearEvento').addEventListener('click', async () => {
+    const slug   = toSlug(inputSlug.value);
+    const nombre = inputNombre.value.trim();
+    const btn    = document.getElementById('btnCrearEvento');
+
+    errorNuevo.style.display = 'none';
+
+    if (!slug) {
+      errorNuevo.textContent = 'La clave del evento no puede estar vacía.';
+      errorNuevo.style.display = 'block';
+      return;
+    }
+
+    btn.disabled    = true;
+    btn.textContent = 'Creando...';
+
+    try {
+      await set(ref(rtdb, `eventos/${slug}/__meta`), {
+        nombre:  nombre || slug,
+        creado:  new Date().toISOString(),
+      });
+      cerrarModal();
+      showToast(`✓ Evento "${nombre || slug}" creado. Recuerda vincular su vista HTML.`);
+    } catch (err) {
+      errorNuevo.textContent = 'Error al crear: ' + (err.message ?? err.code);
+      errorNuevo.style.display = 'block';
+    } finally {
+      btn.disabled    = false;
+      btn.innerHTML   = '<span class="material-symbols-outlined" style="font-size:15px;vertical-align:middle">add_circle</span> Crear evento';
+    }
+  });
+</script>
+
+</body>
+</html>

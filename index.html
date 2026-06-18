@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html class="light" lang="es">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<link rel="icon" href="logo-dho.ico" type="image/x-icon"/>
+<title>Iniciar Sesión | Eventos DHO</title>
+ <link rel="icon" href="logo-dho.ico" />
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;700;800&amp;family=JetBrains+Mono:wght@400&amp;display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="estilos.css"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+  tailwind.config = {
+    darkMode: "class",
+    theme: {
+      extend: {
+        "colors": {
+          "surface": "#ffffff",
+          "on-secondary-fixed-variant": "#36495a",
+          "border-subtle": "rgba(87, 162, 215, 0.18)",
+          "background": "#f9f9ff",
+          "on-primary-fixed": "#001e30",
+          "outline-variant": "#c0c7d0",
+          "primary": "#006494",
+          "surface-container-highest": "#d7e3fb",
+          "primary-container": "#57a2d7",
+          "link-hover": "#3d8cc4",
+          "surface-container-low": "#f0f3ff",
+          "inverse-surface": "#253143",
+          "on-background": "#101c2d",
+          "highlight-blue": "#dbeef8",
+          "on-secondary": "#ffffff",
+          "surface-bright": "#f9f9ff",
+          "outline": "#707880",
+          "inverse-primary": "#8ecdff",
+          "surface-container": "#e7eeff",
+          "tertiary-fixed-dim": "#6edaad",
+          "surface-alt": "#f0f5fa",
+          "on-error-container": "#93000a",
+          "tertiary-container": "#3eae84",
+          "on-tertiary-fixed-variant": "#005139",
+          "surface-variant": "#d7e3fb",
+          "error": "#ba1a1a",
+          "secondary-container": "#d1e5fb",
+          "on-secondary-fixed": "#091d2d",
+          "on-primary-container": "#003653",
+          "bg-subtle": "#eef2f6",
+          "on-tertiary": "#ffffff",
+          "primary-fixed": "#cae6ff",
+          "secondary-fixed-dim": "#b5c9de",
+          "error-container": "#ffdad6",
+          "secondary": "#4e6073",
+          "primary-fixed-dim": "#8ecdff",
+          "danger": "#e11d48",
+          "on-tertiary-fixed": "#002115",
+          "on-surface": "#101c2d",
+          "on-surface-variant": "#40484f",
+          "on-primary-fixed-variant": "#004b70",
+          "tertiary": "#006c4d",
+          "surface-tint": "#006494",
+          "on-secondary-container": "#546679",
+          "on-tertiary-container": "#003b28",
+          "on-primary": "#ffffff",
+          "surface-dim": "#cedaf3",
+          "secondary-fixed": "#d1e5fb",
+          "on-error": "#ffffff",
+          "inverse-on-surface": "#ebf1ff",
+          "surface-container-high": "#dee9ff",
+          "tertiary-fixed": "#8bf7c8",
+          "surface-container-lowest": "#ffffff"
+        },
+        "borderRadius": {
+          "DEFAULT": "0.25rem",
+          "lg": "0.5rem",
+          "xl": "0.75rem",
+          "full": "9999px"
+        },
+        "spacing": {
+          "container-max": "1400px",
+          "stack-md": "16px",
+          "gutter": "16px",
+          "inset-md": "12px",
+          "stack-sm": "8px",
+          "stack-lg": "24px",
+          "inset-lg": "20px"
+        },
+        "fontFamily": {
+          "body-lg": ["Hanken Grotesk"],
+          "headline-sm": ["Hanken Grotesk"],
+          "headline-md": ["Hanken Grotesk"],
+          "data-mono": ["JetBrains Mono"],
+          "label-md": ["Hanken Grotesk"],
+          "headline-lg": ["Hanken Grotesk"],
+          "caption": ["Hanken Grotesk"],
+          "body-md": ["Hanken Grotesk"]
+        },
+        "fontSize": {
+          "body-lg": ["16px", {"lineHeight": "24px", "fontWeight": "400"}],
+          "headline-sm": ["16px", {"lineHeight": "24px", "fontWeight": "700"}],
+          "headline-md": ["20px", {"lineHeight": "28px", "fontWeight": "700"}],
+          "data-mono": ["12px", {"lineHeight": "16px", "fontWeight": "400"}],
+          "label-md": ["13px", {"lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "600"}],
+          "headline-lg": ["32px", {"lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "700"}],
+          "caption": ["12px", {"lineHeight": "16px", "fontWeight": "400"}],
+          "body-md": ["14px", {"lineHeight": "20px", "fontWeight": "400"}]
+        }
+      }
+    }
+  }
+</script>
+</head>
+<body class="login-page font-body-md text-on-background min-h-screen flex flex-col items-center justify-center p-gutter overflow-x-hidden">
+
+<!-- Fondo decorativo -->
+<div class="fixed inset-0 pointer-events-none z-0">
+  <div class="absolute top-0 right-0 w-1/3 h-1/3 bg-primary/5 rounded-full blur-[120px]"></div>
+  <div class="absolute bottom-0 left-0 w-1/4 h-1/4 bg-secondary/5 rounded-full blur-[100px]"></div>
+</div>
+
+<main class="relative z-10 w-full max-w-[440px]">
+
+  <!-- Nav superior -->
+  <nav class="mb-6 flex flex-col items-center gap-3 animate-in fade-in slide-in-from-top-4 duration-700">
+    <!-- Logos -->
+    <div class="flex items-center gap-3">
+      <img src="logo-bateas.png" alt="Bateas" class="h-14 w-auto object-contain"/>
+      <div class="w-px h-10 bg-border-subtle"></div>
+      <img src="logo-dho.png" alt="DHO" class="h-14 w-auto object-contain"/>
+    </div>
+    <!-- Nombre y badge -->
+    <div class="flex flex-col items-center gap-1.5">
+      <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight">Eventos DHO</h1>
+      <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary-container/30 border border-primary/20 font-caption text-caption text-primary">
+        <span class="material-symbols-outlined text-[13px]">celebration</span>
+        Portal de gestión de entregas
+      </span>
+    </div>
+    <!-- Línea decorativa -->
+    <div class="w-16 h-0.5 rounded-full bg-gradient-to-r from-primary/40 via-primary to-primary/40"></div>
+  </nav>
+
+  <!-- Tarjeta de inicio de sesión -->
+  <section class="bg-surface login-card-shadow rounded-xl p-stack-lg border border-border-subtle animate-in fade-in slide-in-from-bottom-6 duration-1000 delay-100">
+    <form class="flex flex-col gap-stack-lg" id="loginForm">
+      <div class="space-y-1">
+        <h2 class="font-headline-sm text-headline-sm text-on-surface">Bienvenido</h2>
+        <p class="font-body-md text-body-md text-on-surface-variant">Ingresa tus credenciales para gestionar los eventos.</p>
+      </div>
+      <div class="space-y-stack-md">
+        <!-- Correo -->
+        <div class="space-y-stack-sm">
+          <label class="font-label-md text-label-md text-on-surface flex items-center gap-1" for="username">
+            Correo electrónico
+          </label>
+          <div class="relative group">
+            <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline group-focus-within:text-primary transition-soft">mail</span>
+            <input class="w-full pl-10 pr-4 py-3 rounded-lg border border-border-subtle focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-soft bg-surface-alt font-body-md text-body-md"
+              id="username" name="email" placeholder="correo@ejemplo.com" required type="email" autocomplete="username"/>
+          </div>
+        </div>
+        <!-- Contraseña -->
+        <div class="space-y-stack-sm">
+          <div class="flex justify-between items-center">
+            <label class="font-label-md text-label-md text-on-surface flex items-center gap-1" for="password">
+              Contraseña
+            </label>
+            <a class="font-caption text-caption text-primary hover:underline" href="#">¿Olvidaste tu contraseña?</a>
+          </div>
+          <div class="relative group">
+            <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline group-focus-within:text-primary transition-soft">lock</span>
+            <input class="w-full pl-10 pr-12 py-3 rounded-lg border border-border-subtle focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-soft bg-surface-alt font-body-md text-body-md"
+              id="password" name="password" placeholder="••••••••" required type="password" autocomplete="current-password"/>
+            <button class="absolute right-3 top-1/2 -translate-y-1/2 text-outline hover:text-on-surface transition-soft"
+              id="togglePasswordBtn" type="button">
+              <span class="material-symbols-outlined" id="visibility_icon">visibility</span>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <input class="w-4 h-4 rounded border-border-subtle text-primary focus:ring-primary" id="remember" type="checkbox"/>
+        <label class="font-caption text-caption text-on-surface-variant cursor-pointer" for="remember">Recordar este dispositivo</label>
+      </div>
+      <!-- Mensaje de error -->
+      <p class="hidden text-[13px] text-error bg-error-container rounded-lg px-3 py-2" id="errorMsg"></p>
+      <!-- Botón de acceso -->
+      <button class="w-full bg-primary-container text-on-primary hover:bg-link-hover active:scale-[0.98] py-3.5 rounded-lg font-headline-sm text-headline-sm transition-soft flex items-center justify-center gap-2 shadow-sm"
+        type="submit" id="submitBtn">
+        Ingresar al Panel
+        <span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+      </button>
+    </form>
+
+
+
+
+</main>
+
+<script type="module">
+  import { auth } from './firebase-config.js';
+  import { signInWithEmailAndPassword } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+
+  // Mostrar/ocultar contraseña
+  document.getElementById('togglePasswordBtn').addEventListener('click', () => {
+    const input = document.getElementById('password');
+    const icon  = document.getElementById('visibility_icon');
+    const show  = input.type === 'password';
+    input.type       = show ? 'text' : 'password';
+    icon.textContent = show ? 'visibility_off' : 'visibility';
+  });
+
+  // Inicio de sesión
+  const form     = document.getElementById('loginForm');
+  const errorMsg = document.getElementById('errorMsg');
+  const btn      = document.getElementById('submitBtn');
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email    = document.getElementById('username').value.trim();
+    const password = document.getElementById('password').value;
+
+    errorMsg.classList.add('hidden');
+    btn.innerHTML = `<span class="material-symbols-outlined animate-spin">sync</span> Validando...`;
+    btn.disabled  = true;
+
+    try {
+      await signInWithEmailAndPassword(auth, email, password);
+      btn.innerHTML = `<span class="material-symbols-outlined">check_circle</span> Acceso concedido`;
+      btn.classList.replace('bg-primary-container', 'bg-tertiary-container');
+      window.location.href = 'parrilla.html';
+    } catch (err) {
+      const mensajes = {
+        'auth/invalid-credential':      'Correo o contraseña incorrectos.',
+        'auth/user-not-found':          'No existe una cuenta con este correo.',
+        'auth/wrong-password':          'Contraseña incorrecta.',
+        'auth/too-many-requests':       'Demasiados intentos fallidos. Intenta más tarde.',
+        'auth/network-request-failed':  'Sin conexión. Verifica tu red.',
+        'auth/user-disabled':           'Esta cuenta ha sido deshabilitada.',
+      };
+      errorMsg.textContent = mensajes[err.code] || 'Error al iniciar sesión. Intenta de nuevo.';
+      errorMsg.classList.remove('hidden');
+      btn.innerHTML = `Ingresar al Panel <span class="material-symbols-outlined text-[18px]">arrow_forward</span>`;
+      btn.disabled  = false;
+    }
+  });
+</script>
+</body>
+</html>

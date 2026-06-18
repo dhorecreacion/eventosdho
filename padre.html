@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link rel="icon" href="logo-dho.ico" type="image/x-icon"/>
+  <title>Confirmación de Entrega · Día del Padre</title>
+  <link rel="stylesheet" href="estilos.css"/>
+</head>
+
+<body>
+
+  <!-- HEADER -->
+  <header class="site-header">
+    <div class="header-inner">
+
+      <div class="header-top-row">
+        <div class="brand">
+          <div class="header-logos">
+            <img src="logo-bateas.png" alt="Bateas"/>
+            <img src="logo-dho.png"    alt="DHO"/>
+          </div>
+          <div class="brand-divider"></div>
+          <div class="brand-text">
+            <h1>Confirmación de entrega</h1>
+            <p>Día del Padre</p>
+          </div>
+        </div>
+
+        <button class="hamburger" id="btnHamburger" aria-label="Menú" aria-expanded="false">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+
+      <div class="header-actions" id="headerActions">
+        <button id="btnExportXlsx">Excel (.xlsx)</button>
+        <button id="btnReload">Recargar</button>
+        <button id="btnVolver">← Volver</button>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- CONTENIDO -->
+  <main class="wrap">
+
+    <!-- Pendientes -->
+    <section class="card">
+      <div class="cardhead">
+        <h2>Padres pendientes</h2>
+        <div class="meta" id="peopleMeta">cargando...</div>
+      </div>
+
+      <label for="q">Buscar (DNI / apellidos y nombres)</label>
+      <input id="q" placeholder="Ej: 73451234 / García López..."/>
+
+      <div class="filters-grid">
+        <select id="sedeFilter"><option value="">Todas las sedes</option></select>
+        <select id="categoriaFilter"><option value="">Todas las categorías</option></select>
+        <select id="areaFilter"><option value="">Todas las áreas</option></select>
+      </div>
+
+      <div class="results">
+        <div class="list" id="results"></div>
+      </div>
+
+      <div class="toast" id="toast"></div>
+    </section>
+
+    <!-- Historial -->
+    <section class="card" style="margin-top:18px">
+      <div class="cardhead">
+        <h2>Historial de entregas</h2>
+        <div class="meta" id="delMeta">0 entregas</div>
+      </div>
+      <input id="histQ" placeholder="Buscar por DNI o nombre..." style="margin-bottom:10px"/>
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>DNI</th>
+              <th>Apellidos y Nombres</th>
+              <th>Categoría</th>
+              <th>Sede</th>
+              <th>Área</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="hist"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MODAL: Confirmar Entrega -->
+  <div id="modalConfirm" class="modal-overlay">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h2>Confirmar entrega</h2>
+        <button class="btn" id="btnCloseModalConfirm" style="padding:6px 10px">&#10005;</button>
+      </div>
+
+      <div id="selectedPill" class="pill" style="display:none"></div>
+      <div id="selectedHint" style="font-size:12px; color:var(--muted); margin-top:6px">
+        Selecciona un padre de la lista.
+      </div>
+
+      <label style="margin-top:14px">Firma del receptor</label>
+      <div class="sig-wrap">
+        <canvas id="sigCanvas"></canvas>
+        <span class="sig-hint" id="sigHint">Firme aquí</span>
+        <div class="sig-actions">
+          <button class="btn" id="btnClearSig" style="padding:4px 10px; font-size:11px">Borrar firma</button>
+        </div>
+      </div>
+
+      <div class="confirm-actions" style="margin-top:14px">
+        <button class="btn primary" id="btnConfirm">Confirmar Entrega</button>
+        <button class="btn"         id="btnClearSel">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Ver Firma -->
+  <div id="modalFirma" class="modal-overlay">
+    <div class="modal-sig-box">
+      <div class="modal-head">
+        <h2 id="modalFirmaTitulo">Firma de —</h2>
+        <button class="btn" id="btnCloseModalFirma" style="padding:6px 10px">&#10005;</button>
+      </div>
+      <canvas id="sigViewCanvas" width="440" height="180"></canvas>
+      <div style="margin-top:12px; display:flex; justify-content:flex-end">
+        <button class="btn" id="btnCloseModalFirma2">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FOOTER -->
+  <footer>
+    <span>
+      &copy; 2026 Calidad de Vida &mdash;
+      Direcci&oacute;n de Desarrollo Humano y Organizacional.
+      Todos los derechos reservados.
+    </span>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script type="module" src="app-padre.js"></script>
+
+</body>
+</html>
