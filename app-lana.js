@@ -88,7 +88,7 @@ function populateFilter(sel, values, placeholder) {
 }
 
 function applyFilters() {
-  const qq   = qInput.value.toLowerCase();
+  const qq   = qInput.value.trim().toLowerCase();
   const tipo = tipoFilter.value;
 
   return people
@@ -200,7 +200,7 @@ modalConfirm.addEventListener('click', e => { if (e.target === modalConfirm) clo
    HISTORIAL
 ══════════════════════════════════ */
 function renderHistory() {
-  const term = histQ.value.toLowerCase();
+  const term = histQ.value.trim().toLowerCase();
 
   const rows = Object.entries(entregas)
     .filter(([, e]) => e?.entregado)
