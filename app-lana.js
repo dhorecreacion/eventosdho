@@ -303,6 +303,56 @@ fileExcel.addEventListener('change', async () => {
   }
 });
 
+/* ══════════════════════════════════
+   REPORTE EXCEL (entregados / pendientes)
+══════════════════════════════════ */
+function buildSheet(header, rows, widths) {
+  const ws = XLSX.utils.aoa_to_sheet([header, ...rows]);
+  ws['!cols'] = widths.map(wch => ({ wch }));
+  return ws;
+}
+
+document.getElementById('btnReporte').addEventListener('click', () => {
+  if (typeof XLSX === 'undefined') { showToast('La librería Excel no cargó. Recarga la página.'); return; }
+  if (!people.length && !Object.keys(entregas).length) { showToast('No hay datos para exportar.'); return; }
+
+  // Entregados: se parte de las entregas para incluir también DNIs que ya no estén en el roster
+  const entregados = Object.entries(entregas)
+    .filter(([, e]) => e?.entregado)
+    .sort(([, a], [, b]) => new Date(a.timestamp) - new Date(b.timestamp))
+    .map(([dni, e], i) => {
+      const p = peopleMap.get(dni);
+      return [i + 1, p?.dni ?? dni, p?.apellidos_nombres ?? '', p?.tallaCasaca ?? '', p?.tipo ?? '', fmtFecha(e.timestamp)];
+    });
+
+  const pendientes = people
+    .filter(p => !isDelivered(p.dni))
+    .map((p, i) => [i + 1, p.dni, p.apellidos_nombres, p.tallaCasaca, p.tipo]);
+
+  // Resumen por tipo
+  const tipos = [...new Set(people.map(p => p.tipo || '(sin tipo)'))].sort();
+  const resumen = tipos.map(t => {
+    const grupo = people.filter(p => (p.tipo || '(sin tipo)') === t);
+    const ent   = grupo.filter(p => isDelivered(p.dni)).length;
+    return [t, grupo.length, ent, grupo.length - ent];
+  });
+  const entRoster = people.filter(p => isDelivered(p.dni)).length;
+  resumen.push(['TOTAL', people.length, entRoster, people.length - entRoster]);
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,
+    buildSheet(['Tipo', 'Total', 'Entregados', 'Pendientes'], resumen, [22, 10, 12, 12]), 'Resumen');
+  XLSX.utils.book_append_sheet(wb,
+    buildSheet(['N°', 'DNI', 'Apellidos y nombres', 'Talla', 'Tipo', 'Fecha de entrega'], entregados, [6, 12, 40, 8, 18, 22]), 'Entregados');
+  XLSX.utils.book_append_sheet(wb,
+    buildSheet(['N°', 'DNI', 'Apellidos y nombres', 'Talla', 'Tipo'], pendientes, [6, 12, 40, 8, 18]), 'Pendientes');
+
+  const d     = new Date();
+  const fecha = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  XLSX.writeFile(wb, `reporte-lana-${fecha}.xlsx`);
+  showToast(`Reporte descargado: ${entregados.length} entregados, ${pendientes.length} pendientes.`);
+});
+
 document.getElementById('btnReload').addEventListener('click', () => location.reload());
 document.getElementById('btnVolver').addEventListener('click', () => { location.href = 'parrilla.html'; });
 
