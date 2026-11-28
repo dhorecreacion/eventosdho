@@ -89,6 +89,12 @@
     <label for="inputNombre" style="margin-top:14px">Nombre para mostrar</label>
     <input id="inputNombre" placeholder="Ej: Navidad 2026"/>
 
+    <label for="inputCorte" style="margin-top:14px">Fecha de corte <span style="color:var(--muted); font-weight:400">(opcional)</span></label>
+    <input type="date" id="inputCorte"/>
+    <p style="font-size:0.75rem; color:var(--muted); margin:5px 0 0">
+      Solo participarán las fichas registradas hasta esa fecha. Déjalo vacío para incluir a todos.
+    </p>
+
     <div style="
       margin-top:14px; padding:10px 12px; border-radius:10px;
       background:rgba(225,29,72,.06); border:1px solid rgba(225,29,72,.2);
@@ -121,6 +127,7 @@
     cumple: 'cumple.html',
     diapadre: 'padre.html',
     entregachompas: 'lana.html',
+    prueba: 'prueba.html',
     // navidad: 'navidad.html',   ← agregar cuando exista la vista
   };
 
@@ -229,6 +236,13 @@
             Última entrega: <b style="color:var(--text)">${escHtml(fechaCorta(ultimaFecha))}</b>
           </p>
 
+          ${meta?.corte
+            ? `<p style="font-size:0.76rem; color:var(--muted); margin:-8px 0 0; display:flex; align-items:center; gap:4px">
+                 <span class="material-symbols-outlined" style="font-size:14px; opacity:.55">event_available</span>
+                 Fichas registradas hasta: <b style="color:var(--text)">${escHtml(fechaCorta(meta.corte + 'T00:00:00'))}</b>
+               </p>`
+            : ''}
+
           ${tienePagina
             ? `<a href="${escHtml(PAGINAS[nombre])}" class="btn primary"
                  style="display:flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;margin-top:auto">
@@ -279,12 +293,14 @@
   const modalNuevo  = document.getElementById('modalNuevo');
   const inputSlug   = document.getElementById('inputSlug');
   const inputNombre = document.getElementById('inputNombre');
+  const inputCorte  = document.getElementById('inputCorte');
   const previewSlug = document.getElementById('previewSlug');
   const errorNuevo  = document.getElementById('errorNuevo');
 
   function abrirModal() {
     inputSlug.value   = '';
     inputNombre.value = '';
+    inputCorte.value  = '';
     previewSlug.textContent = '...';
     errorNuevo.style.display = 'none';
     modalNuevo.classList.add('open');
@@ -304,6 +320,7 @@
   document.getElementById('btnCrearEvento').addEventListener('click', async () => {
     const slug   = toSlug(inputSlug.value);
     const nombre = inputNombre.value.trim();
+    const corte  = inputCorte.value;   // 'YYYY-MM-DD' o ''
     const btn    = document.getElementById('btnCrearEvento');
 
     errorNuevo.style.display = 'none';
@@ -321,6 +338,7 @@
       await set(ref(rtdb, `eventos/${slug}/__meta`), {
         nombre:  nombre || slug,
         creado:  new Date().toISOString(),
+        corte:   corte || null,   // las vistas del evento leen __meta/corte
       });
       cerrarModal();
       showToast(`✓ Evento "${nombre || slug}" creado. Recuerda vincular su vista HTML.`);

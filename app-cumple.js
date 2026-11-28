@@ -29,6 +29,25 @@ function fmtNacimiento(str) {
   return y && m && d ? `${d}/${m}/${y}` : str;
 }
 
+/* createdAt de ficha social: Timestamp de Firestore (o similar) → Date | null */
+function toDateSafe(v) {
+  if (!v) return null;
+  if (typeof v.toDate === 'function') return v.toDate();
+  if (typeof v.seconds === 'number') return new Date(v.seconds * 1000);
+  const d = new Date(v);
+  return isNaN(d) ? null : d;
+}
+
+/* 'YYYY-MM-DD' → fin de ese día en hora local (el corte es inclusivo) */
+function finDelDia(ymd) {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return new Date(y, m - 1, d, 23, 59, 59, 999);
+}
+
+function fmtDia(d) {
+  return d ? d.toLocaleDateString('es-PE') : '';
+}
+
 /* ══════════════════════════════════
    FILTRO FIRESTORE
 ══════════════════════════════════ */
@@ -51,7 +70,8 @@ function normalizePerson(docId, data) {
     area:              safe(l.area         ?? data?.area      ?? ''),
     tallaCasaca:       safe(p.tallaCasaca  ?? p.talla         ?? ''),
     nacimiento:        safe(p.nacimiento   ?? ''),
-    activo:            isActive(data),   // para filtrar pendientes sin perder el dato en historial
+    registro:          toDateSafe(data?.createdAt),   // fecha de registro en ficha social
+    activo:           isActive(data),   // para filtrar pendientes sin perder el dato en historial
   };
 }
 
@@ -64,6 +84,12 @@ let entregas  = {};
 let selected  = null;
 let toastTimer;
 let unsubRTDB = null;
+
+let activos        = [];     // fichas activas, sin aplicar corte
+let corte          = '';     // 'YYYY-MM-DD' guardado en RTDB __meta/corte
+let fichasCargadas = false;
+let metaCargada    = false;
+let lastTotal      = null;
 
 /* ══════════════════════════════════
    REFS DOM
@@ -84,6 +110,9 @@ const btnConfirm    = document.getElementById('btnConfirm');
 const btnClearSel   = document.getElementById('btnClearSel');
 const hist          = document.getElementById('hist');
 const histQ         = document.getElementById('histQ');
+const corteFecha    = document.getElementById('corteFecha');
+const btnQuitarCorte = document.getElementById('btnQuitarCorte');
+const corteInfo     = document.getElementById('corteInfo');
 
 /* ══════════════════════════════════
    TOAST
@@ -290,6 +319,46 @@ function render() {
 }
 
 /* ══════════════════════════════════
+   FECHA DE CORTE (createdAt de la ficha)
+══════════════════════════════════ */
+function aplicarCorte() {
+  const limite = corte ? finDelDia(corte) : null;
+  // fichas sin createdAt se consideran antiguas → siempre entran
+  people = limite ? activos.filter(p => !p.registro || p.registro <= limite) : activos;
+
+  corteFecha.value             = corte;
+  btnQuitarCorte.style.display = corte ? '' : 'none';
+  const ocultas = activos.length - people.length;
+  corteInfo.textContent = corte
+    ? `${ocultas} ficha${ocultas !== 1 ? 's' : ''} registrada${ocultas !== 1 ? 's' : ''} después del ${fmtDia(limite)} no se muestra${ocultas !== 1 ? 'n' : ''}.`
+    : '';
+
+  // publica el total elegible para la parrilla solo cuando se conocen fichas y corte
+  if (fichasCargadas && metaCargada && people.length !== lastTotal) {
+    lastTotal = people.length;
+    update(ref(rtdb, `${RTDB_PATH}/__meta`), { total: people.length }).catch(() => {});
+  }
+
+  populateFilter(sedeFilter, people.map(p => p.sede),      'Todas las sedes');
+  populateFilter(catFilter,  people.map(p => p.categoria), 'Todas las categorías');
+  populateFilter(areaFilter, people.map(p => p.area),      'Todas las áreas');
+  render();
+}
+
+async function guardarCorte(valor) {
+  try {
+    await update(ref(rtdb, `${RTDB_PATH}/__meta`), { corte: valor || null });
+    showToast(valor ? `Corte aplicado: fichas registradas hasta el ${fmtDia(finDelDia(valor))}.` : 'Corte quitado.');
+  } catch (err) {
+    corteFecha.value = corte;
+    showToast('Error guardando el corte: ' + (err.code ?? err.message));
+  }
+}
+
+corteFecha.addEventListener('change', () => guardarCorte(corteFecha.value));
+btnQuitarCorte.addEventListener('click', () => guardarCorte(''));
+
+/* ══════════════════════════════════
    EXPORTAR XLSX
 ══════════════════════════════════ */
 document.getElementById('btnExportXlsx').addEventListener('click', () => {
@@ -306,7 +375,8 @@ document.getElementById('btnExportXlsx').addEventListener('click', () => {
       'Área':                p.area,
       'Talla Casaca':        p.tallaCasaca,
       'F. Nacimiento':       fmtNacimiento(p.nacimiento),
-      'Estado':              e?.entregado ? 'ENTREGADO' : 'PENDIENTE',
+      'F. Registro':         fmtDia(p.registro),
+      'Estado':             e?.entregado ? 'ENTREGADO' : 'PENDIENTE',
       'Fecha entrega':       e?.entregado && e.timestamp ? fmtFecha(e.timestamp) : '',
     };
   }).sort((a, b) => {
@@ -317,7 +387,7 @@ document.getElementById('btnExportXlsx').addEventListener('click', () => {
   const ws = XLSX.utils.json_to_sheet(consolidado);
   ws['!cols'] = [
     { wch: 12 }, { wch: 36 }, { wch: 16 }, { wch: 14 },
-    { wch: 22 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 20 },
+    { wch: 22 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 20 },
   ];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Consolidado');
@@ -488,7 +558,19 @@ areaFilter.addEventListener('change', searchPeople);
 onAuthStateChanged(auth, async user => {
   if (!user) { window.location.href = 'index.html'; return; }
 
-  /* 1. Firestore: todas las fichas, siempre fresco (F5 = datos actualizados) */
+  /* 1. RTDB: entregas + fecha de corte en tiempo real */
+  unsubRTDB?.();
+  unsubRTDB = onValue(ref(rtdb, RTDB_PATH), snap => {
+    const { __meta: meta, ...rest } = snap.val() ?? {};
+    entregas    = rest;
+    corte       = safe(meta?.corte);
+    metaCargada = true;
+    aplicarCorte();
+  }, err => {
+    showToast('Error leyendo entregas: ' + (err.code ?? ''));
+  });
+
+  /* 2. Firestore: todas las fichas, siempre fresco (F5 = datos actualizados) */
   try {
     const snap = await getDocs(collection(db, 'fichas'));
     const allPeople = snap.docs
@@ -496,30 +578,14 @@ onAuthStateChanged(auth, async user => {
       .map(row => normalizePerson(row._id, row))
       .sort((a, b) => a.apellidos_nombres.localeCompare(b.apellidos_nombres, 'es'));
 
-    // pendientes: solo activos
-    people    = allPeople.filter(p => p.activo);
+    // pendientes: solo activos (luego se aplica el corte)
+    activos   = allPeople.filter(p => p.activo);
     // historial: todos (activos + cesados) para que el nombre siempre aparezca
     peopleMap = new Map(allPeople.map(p => [p.dni, p]));
-
-    // publica el total elegible para que parrilla.html muestre el progreso real
-    update(ref(rtdb, `${RTDB_PATH}/__meta`), { total: people.length }).catch(() => {});
-
-    populateFilter(sedeFilter, people.map(p => p.sede),      'Todas las sedes');
-    populateFilter(catFilter,  people.map(p => p.categoria), 'Todas las categorías');
-    populateFilter(areaFilter, people.map(p => p.area),      'Todas las áreas');
-    render();
+    fichasCargadas = true;
+    aplicarCorte();
   } catch (err) {
     console.error('Error Firestore:', err);
     showToast('Error cargando fichas: ' + (err.code ?? err.message));
   }
-
-  /* 2. RTDB: entregas en tiempo real */
-  unsubRTDB?.();
-  unsubRTDB = onValue(ref(rtdb, RTDB_PATH), snap => {
-    const { __meta: _, ...rest } = snap.val() ?? {};
-    entregas = rest;
-    render();
-  }, err => {
-    showToast('Error leyendo entregas: ' + (err.code ?? ''));
-  });
 });

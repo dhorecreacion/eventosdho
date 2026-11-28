@@ -58,6 +58,13 @@
         <select id="areaFilter"><option value="">Todas las áreas</option></select>
       </div>
 
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:10px;">
+        <label for="corteFecha" style="margin:0">Fecha de corte (fichas registradas hasta)</label>
+        <input type="date" id="corteFecha" style="width:auto" />
+        <button class="btn" id="btnQuitarCorte" style="padding:6px 10px; display:none;">Quitar corte</button>
+        <span id="corteInfo" style="font-size:12px; color:var(--muted);"></span>
+      </div>
+
       <div class="results">
         <div class="list" id="results"></div>
       </div>
