@@ -89,6 +89,10 @@ const LOTES = {
    - liberadas: tarjetas devueltas al revertir; se reasignan antes de seguir el correlativo */
 let ultimasTarjetas = {};
 
+/* DNIs exonerados de tarjeta: RTDB __meta/exonerados = { "<dni>": true } */
+let exonerados = new Set();
+function esExonerado(p) { return exonerados.has(safe(p?.dni)); }
+
 function estadoLote(raw) {
   if (raw == null) return { ultima: null, liberadas: {} };
   if (typeof raw === 'number') return { ultima: raw, liberadas: {} };
@@ -211,6 +215,7 @@ function renderResumenFiltro() {
     <span class="chip">Total ${grupo.length}</span>
     <span class="chip" style="color:var(--ok, #16a34a)">Entregados ${entregados}</span>
     <span class="chip" style="color:var(--danger)">Pendientes ${pendientes}</span>
+    ${exonerados.size ? `<span class="chip">Exonerados ${grupo.filter(esExonerado).length}</span>` : ''}
     <span style="margin-left:auto;">Tarjetas disponibles:</span>
     <span class="chip">${LOTES.general.nombre} ${restantesDe('general')}</span>
     <span class="chip">${LOTES.lima.nombre} ${restantesDe('lima')}</span>`;
@@ -242,7 +247,9 @@ function searchPeople() {
   results.innerHTML = arr.map((p, idx) => `
     <div class="rowitem">
       <div class="who">
-        <strong>${escHtml(p.apellidos_nombres || '(sin nombre)')}</strong>
+        <strong>${escHtml(p.apellidos_nombres || '(sin nombre)')}
+          ${esExonerado(p) ? '<span class="chip" style="color:var(--danger); margin-left:6px;">Sin tarjeta</span>' : ''}
+        </strong>
         <span>
           ${escHtml(p.categoria || '—')} · Sede: ${escHtml(p.sede || '—')} · Área: ${escHtml(p.area || '—')}
         </span>
@@ -289,6 +296,7 @@ function setSelected(p) {
 
 function pintarSiguienteTarjeta() {
   if (!selected) { nextTarjeta.textContent = '—'; return; }
+  if (esExonerado(selected)) { nextTarjeta.textContent = 'Exonerado — sin tarjeta'; return; }
   const lote = loteDe(selected);
   const sig  = proximaDe(lote);
   nextTarjeta.textContent = sig == null
@@ -331,6 +339,53 @@ function mostrarTarjeta(numero, nombre) {
   tarjetaNombre.textContent = nombre;
   modalTarjeta.classList.add('open');
 }
+/* ══════════════════════════════════
+   EXONERADOS DE TARJETA
+══════════════════════════════════ */
+const modalExonerados = document.getElementById('modalExonerados');
+const txtExonerados   = document.getElementById('txtExonerados');
+const exoneradosInfo  = document.getElementById('exoneradosInfo');
+
+function parseDnis(texto) {
+  return [...new Set(texto.split(/[\s,;]+/)
+    .map(s => s.trim())
+    .filter(s => /^[0-9A-Za-z]+$/.test(s))
+    .map(s => /^\d{7}$/.test(s) ? '0' + s : s))];   // Excel suele quitar el 0 inicial del DNI
+}
+
+function infoExonerados() {
+  const dnis = parseDnis(txtExonerados.value);
+  const sinFicha = dnis.filter(d => !peopleMap.has(d)).length;
+  exoneradosInfo.textContent = `${dnis.length} DNI${dnis.length !== 1 ? 's' : ''}` +
+    (sinFicha ? ` · ${sinFicha} no coincide${sinFicha !== 1 ? 'n' : ''} con ninguna ficha` : '');
+}
+
+document.getElementById('btnExonerados').addEventListener('click', () => {
+  txtExonerados.value = [...exonerados].sort().join('\n');
+  infoExonerados();
+  modalExonerados.classList.add('open');
+});
+txtExonerados.addEventListener('input', infoExonerados);
+const cerrarExonerados = () => modalExonerados.classList.remove('open');
+document.getElementById('btnCerrarExonerados').addEventListener('click', cerrarExonerados);
+document.getElementById('btnCancelarExonerados').addEventListener('click', cerrarExonerados);
+
+document.getElementById('btnGuardarExonerados').addEventListener('click', async () => {
+  const dnis = parseDnis(txtExonerados.value);
+  const conTarjeta = dnis.filter(d => entregas[d]?.entregado && entregas[d]?.tarjeta != null);
+  if (conTarjeta.length && !confirm(
+    `${conTarjeta.length} de estos DNIs ya recibieron tarjeta (${conTarjeta.slice(0, 5).join(', ')}${conTarjeta.length > 5 ? '…' : ''}).\n` +
+    `Su entrega no cambia; la exoneración aplica solo a futuras entregas. ¿Guardar igual?`)) return;
+  try {
+    await set(ref(rtdb, `${RTDB_PATH}/__meta/exonerados`),
+      dnis.length ? Object.fromEntries(dnis.map(d => [d, true])) : null);
+    cerrarExonerados();
+    showToast(`Lista guardada: ${dnis.length} exonerado${dnis.length !== 1 ? 's' : ''}.`);
+  } catch (err) {
+    showToast('Error guardando exonerados: ' + (err.code ?? err.message));
+  }
+});
+
 document.getElementById('btnCerrarTarjeta').addEventListener('click', () => modalTarjeta.classList.remove('open'));
 
 btnConfirm.addEventListener('click', async () => {
@@ -349,6 +404,17 @@ btnConfirm.addEventListener('click', async () => {
   try {
     const firma   = encodeStrokes() || null;
     const nombre  = selected.apellidos_nombres;
+    if (esExonerado(selected)) {
+      await set(ref(rtdb, `${RTDB_PATH}/${selected.dni}`), {
+        entregado: true,
+        timestamp: new Date().toISOString(),
+        firma:     firma,
+        exonerado: true,                       // sin tarjeta: no consume correlativo
+      });
+      closeModalConfirm();
+      showToast('Entrega confirmada (exonerado, sin tarjeta) ✅');
+      return;
+    }
     const lote    = loteDe(selected);
     const tarjeta = await reservarTarjeta(lote);
     await set(ref(rtdb, `${RTDB_PATH}/${selected.dni}`), {
@@ -394,7 +460,7 @@ function renderHistory() {
     const p = peopleMap.get(e.id);
     return `
       <tr>
-        <td class="mono"><b>${escHtml(e.tarjeta ?? '—')}</b></td>
+        <td class="mono"><b>${e.exonerado ? 'Exonerado' : escHtml(e.tarjeta ?? '—')}</b></td>
         <td class="mono">${escHtml(fmtFecha(e.timestamp))}</td>
         <td class="mono">${escHtml(p?.dni ?? e.id)}</td>
         <td>${escHtml(p?.apellidos_nombres ?? '—')}</td>
@@ -506,7 +572,9 @@ document.getElementById('btnExportXlsx').addEventListener('click', () => {
   const consolidado = people.map(p => {
     const e = entregas[p.dni];
     return {
-      'N° Tarjeta':          e?.entregado && e.tarjeta != null ? e.tarjeta : '',
+      'N° Tarjeta':          e?.entregado
+                               ? (e.exonerado ? 'EXONERADO' : (e.tarjeta ?? ''))
+                               : (esExonerado(p) ? 'EXONERADO' : ''),
       'DNI':                 p.dni,
       'Apellidos y Nombres': p.apellidos_nombres,
       'Categoría':           p.categoria,
@@ -706,6 +774,7 @@ onAuthStateChanged(auth, async user => {
     entregas    = rest;
     corte       = safe(meta?.corte);
     ultimasTarjetas = meta?.tarjetas ?? {};
+    exonerados      = new Set(Object.keys(meta?.exonerados ?? {}));
     pintarSiguienteTarjeta();
     metaCargada = true;
     aplicarCorte();
