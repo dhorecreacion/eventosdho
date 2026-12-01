@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="logo-dho.ico" type="image/x-icon" />
+  <title>Confirmación de Entrega · Niño 2026</title>
+  <link rel="stylesheet" href="estilos.css" />
+  <style>
+    /* Tema Niño 2026: naranja/coral para diferenciarlo de los demás eventos (azul) */
+    :root {
+      --blue:    #f08a24;
+      --blue-dk: #d6700c;
+      --blue-lt: #fde8d2;
+      --gray:    #f6c445;
+      --bg:      #fbf3ea;
+      --panel2:  #fdf4ea;
+      --border:  rgba(240, 138, 36, 0.22);
+    }
+    .site-header        { border-bottom-color: rgba(240, 138, 36, 0.3); box-shadow: 0 2px 10px rgba(240, 138, 36, 0.14); }
+    .brand-divider      { background: rgba(240, 138, 36, 0.35); }
+    input:focus,
+    select:focus        { box-shadow: 0 0 0 3px rgba(240, 138, 36, 0.18); }
+    .chip               { border-color: rgba(240, 138, 36, 0.3); }
+    .sig-wrap           { border-color: rgba(240, 138, 36, 0.4); }
+    footer              { border-top-color: rgba(240, 138, 36, 0.25); }
+  </style>
+</head>
+
+<body>
+
+  <header class="site-header">
+    <div class="header-inner">
+
+      <div class="header-top-row">
+        <div class="brand">
+          <div class="header-logos">
+            <img src="logo-bateas.png" alt="Bateas" />
+            <img src="logo-dho.png"    alt="DHO" />
+          </div>
+          <div class="brand-divider"></div>
+          <div class="brand-text">
+            <h1>Confirmación de entrega</h1>
+            <p>Niño 2026</p>
+          </div>
+        </div>
+
+        <button class="hamburger" id="btnHamburger" aria-label="Menú" aria-expanded="false">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+
+      <div class="header-actions" id="headerActions">
+        <button id="btnCargarLista">Cargar lista (Excel)</button>
+        <input type="file" id="fileLista" accept=".xlsx,.xls" style="display:none" />
+        <button id="btnExonerados">Exonerados</button>
+        <button id="btnExportXlsx">Excel (.xlsx)</button>
+        <button id="btnReload">Recargar</button>
+        <button id="btnVolver">← Volver</button>
+      </div>
+
+    </div>
+  </header>
+
+  <main class="wrap">
+
+    <!-- Pendientes -->
+    <section class="card">
+      <div class="cardhead">
+        <h2>Padres / madres con hijos pendientes</h2>
+        <div class="meta" id="peopleMeta">cargando...</div>
+      </div>
+
+      <label for="q">Buscar padre / madre (DNI o nombre; también por nombre del hijo)</label>
+      <input id="q" placeholder="Ej: 73451234 / García López..." />
+
+      <div class="filters-grid">
+        <select id="sedeFilter"><option value="">Todas las sedes</option></select>
+        <select id="categoriaFilter"><option value="">Todas las categorías</option></select>
+        <select id="areaFilter"><option value="">Todas las áreas</option></select>
+      </div>
+
+      <div id="resumenFiltro" style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;
+                                     margin-top:10px; font-size:13px; color:var(--muted);"></div>
+
+      <div class="results">
+        <div class="list" id="results"></div>
+      </div>
+
+      <div class="toast" id="toast"></div>
+    </section>
+
+    <!-- Historial -->
+    <section class="card" style="margin-top:18px;">
+      <div class="cardhead">
+        <h2>Historial de entregas</h2>
+        <div class="meta" id="delMeta">0 entregas</div>
+      </div>
+      <input id="histQ" placeholder="Buscar por DNI, padre/madre, hijo o N° de tarjeta..." style="margin-bottom:10px;" />
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Tarjeta</th>
+              <th>Fecha</th>
+              <th>DNI padre/madre</th>
+              <th>Padre / Madre</th>
+              <th>Hijo</th>
+              <th>Edad</th>
+              <th>Sede</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="hist"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MODAL: Confirmar Entrega -->
+  <div id="modalConfirm" class="modal-overlay">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h2>Confirmar entrega</h2>
+        <button class="btn" id="btnCloseModalConfirm" style="padding:6px 10px;">&#10005;</button>
+      </div>
+
+      <div id="selectedPill" class="pill" style="display:none"></div>
+      <div id="selectedHint" style="font-size:12px; color:var(--muted); margin-top:6px;">
+        Selecciona una persona de la lista.
+      </div>
+
+      <label style="margin-top:14px;">Hijos a entregar</label>
+      <div id="hijosChecklist" style="display:flex; flex-direction:column; gap:6px; margin-top:6px;"></div>
+
+      <label style="margin-top:14px;">Firma del padre / madre</label>
+      <div class="sig-wrap">
+        <canvas id="sigCanvas"></canvas>
+        <span class="sig-hint" id="sigHint">Firme aquí</span>
+        <div class="sig-actions">
+          <button class="btn" id="btnClearSig" style="padding:4px 10px; font-size:11px;">Borrar firma</button>
+        </div>
+      </div>
+
+      <div style="margin-top:14px; padding:10px 12px; border-radius:10px; border:1px dashed var(--border);
+                  display:flex; align-items:center; justify-content:space-between; gap:10px;">
+        <span style="font-size:13px; color:var(--muted);">Tarjetas a asignar</span>
+        <b id="nextTarjeta" class="mono" style="font-size:1.05rem; text-align:right;">—</b>
+      </div>
+
+      <div class="confirm-actions" style="margin-top:14px;">
+        <button class="btn primary" id="btnConfirm">Confirmar Entrega</button>
+        <button class="btn"         id="btnClearSel">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Exonerados de tarjeta -->
+  <div id="modalExonerados" class="modal-overlay">
+    <div class="modal-box" style="max-width:440px;">
+      <div class="modal-head">
+        <h2>Exonerados de tarjeta</h2>
+        <button class="btn" id="btnCerrarExonerados" style="padding:6px 10px;">&#10005;</button>
+      </div>
+      <p style="font-size:12px; color:var(--muted); margin:0 0 8px;">
+        Pega los DNIs de <b>padre / madre</b> (uno por línea, o separados por coma / espacio). Sus hijos reciben la entrega
+        <b>sin tarjeta</b>: no se consume ningún correlativo.
+      </p>
+      <textarea id="txtExonerados" rows="10" style="width:100%; font-family:monospace; resize:vertical;"
+                placeholder="73451234&#10;40112233&#10;..."></textarea>
+      <p id="exoneradosInfo" style="font-size:12px; color:var(--muted); margin:6px 0 0;"></p>
+      <div style="margin-top:12px; display:flex; gap:10px; flex-wrap:wrap;">
+        <button class="btn primary" id="btnGuardarExonerados">Guardar lista</button>
+        <button class="btn" id="btnCancelarExonerados">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Tarjeta asignada -->
+  <div id="modalTarjeta" class="modal-overlay">
+    <div class="modal-box" style="max-width:360px; text-align:center;">
+      <p style="margin:4px 0 0; color:var(--muted); font-size:13px;">Entregar las tarjetas a</p>
+      <p id="tarjetaNombre" style="margin:2px 0 10px; font-size:15px; font-weight:700;"></p>
+      <div id="tarjetaLista" style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px; text-align:left;"></div>
+      <button class="btn primary" id="btnCerrarTarjeta" style="width:100%;">Listo</button>
+    </div>
+  </div>
+
+  <!-- MODAL: Ver Firma -->
+  <div id="modalFirma" class="modal-overlay">
+    <div class="modal-sig-box">
+      <div class="modal-head">
+        <h2 id="modalFirmaTitulo">Firma de —</h2>
+        <button class="btn" id="btnCloseModalFirma" style="padding:6px 10px;">&#10005;</button>
+      </div>
+      <canvas id="sigViewCanvas" width="440" height="180"></canvas>
+      <div style="margin-top:12px; display:flex; justify-content:flex-end;">
+        <button class="btn" id="btnCloseModalFirma2">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <span>
+      &copy; 2026 Calidad de Vida &mdash;
+      Direcci&oacute;n de Desarrollo Humano y Organizacional.
+      Todos los derechos reservados.
+    </span>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script type="module" src="app-nino2026.js"></script>
+
+</body>
+</html>
