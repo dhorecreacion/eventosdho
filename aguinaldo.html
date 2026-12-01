@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="icon" href="logo-dho.ico" type="image/x-icon" />
-  <title>Confirmación de Entrega · Cumpleaños</title>
+  <title>Confirmación de Entrega · Aguinaldo</title>
   <link rel="stylesheet" href="estilos.css" />
 </head>
 
@@ -22,7 +22,7 @@
           <div class="brand-divider"></div>
           <div class="brand-text">
             <h1>Confirmación de entrega</h1>
-            <p>Cumpleaños</p>
+            <p>Aguinaldo</p>
           </div>
         </div>
 
@@ -65,6 +65,9 @@
         <span id="corteInfo" style="font-size:12px; color:var(--muted);"></span>
       </div>
 
+      <div id="resumenFiltro" style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;
+                                     margin-top:10px; font-size:13px; color:var(--muted);"></div>
+
       <div class="results">
         <div class="list" id="results"></div>
       </div>
@@ -83,14 +86,13 @@
         <table>
           <thead>
             <tr>
+              <th>Tarjeta</th>
               <th>Fecha</th>
               <th>DNI</th>
               <th>Apellidos y Nombres</th>
               <th>Categoría</th>
               <th>Sede</th>
               <th>Área</th>
-              <th>Talla</th>
-              <th>F. Nacimiento</th>
               <th>Acciones</th>
             </tr>
           </thead>
@@ -123,10 +125,26 @@
         </div>
       </div>
 
+      <div style="margin-top:14px; padding:10px 12px; border-radius:10px; border:1px dashed var(--border);
+                  display:flex; align-items:center; justify-content:space-between; gap:10px;">
+        <span style="font-size:13px; color:var(--muted);">Tarjeta a asignar</span>
+        <b id="nextTarjeta" class="mono" style="font-size:1.05rem; text-align:right;">—</b>
+      </div>
+
       <div class="confirm-actions" style="margin-top:14px;">
         <button class="btn primary" id="btnConfirm">Confirmar Entrega</button>
         <button class="btn"         id="btnClearSel">Cancelar</button>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Tarjeta asignada -->
+  <div id="modalTarjeta" class="modal-overlay">
+    <div class="modal-box" style="max-width:360px; text-align:center;">
+      <p style="margin:4px 0 0; color:var(--muted); font-size:13px;">Entregar la tarjeta</p>
+      <div id="tarjetaNumero" class="mono" style="font-size:4rem; font-weight:800; line-height:1.1; margin:8px 0; color:var(--blue);">—</div>
+      <p id="tarjetaNombre" style="margin:0 0 14px; font-size:14px;"></p>
+      <button class="btn primary" id="btnCerrarTarjeta" style="width:100%;">Listo</button>
     </div>
   </div>
 
@@ -153,7 +171,7 @@
   </footer>
 
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script type="module" src="app-prueba.js"></script>
+  <script type="module" src="app-aguinaldo.js"></script>
 
 </body>
 </html>

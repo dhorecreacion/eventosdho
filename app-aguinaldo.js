@@ -1,9 +1,9 @@
 import { auth, db, rtdb } from './firebase-config.js';
 import { onAuthStateChanged }       from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { collection, getDocs }      from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { ref, onValue, set, remove, update } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
+import { ref, onValue, set, remove, update, runTransaction } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
 
-const RTDB_PATH = 'eventos/prueba';   // aislado por evento; clave = DNI
+const RTDB_PATH = 'eventos/aguinaldo';   // aislado por evento; clave = DNI
 
 /* ══════════════════════════════════
    HELPERS
@@ -20,13 +20,6 @@ function fmtFecha(iso) {
   if (!iso) return '—';
   const d = new Date(iso);
   return isNaN(d) ? '—' : d.toLocaleString('es-PE');
-}
-
-function fmtNacimiento(str) {
-  if (!str) return '';
-  // formato ISO yyyy-mm-dd → dd/mm/yyyy
-  const [y, m, d] = str.split('-');
-  return y && m && d ? `${d}/${m}/${y}` : str;
 }
 
 /* createdAt de ficha social: Timestamp de Firestore (o similar) → Date | null */
@@ -68,8 +61,6 @@ function normalizePerson(docId, data) {
     sede:              safe(l.sede         ?? data?.sede      ?? ''),
     categoria:         safe(l.categoria    ?? data?.categoria ?? ''),
     area:              safe(l.area         ?? data?.area      ?? ''),
-    tallaCasaca:       safe(p.tallaCasaca  ?? p.talla         ?? ''),
-    nacimiento:        safe(p.nacimiento   ?? ''),
     registro:          toDateSafe(data?.createdAt),   // fecha de registro en ficha social
     activo:           isActive(data),   // para filtrar pendientes sin perder el dato en historial
   };
@@ -87,6 +78,52 @@ let unsubRTDB = null;
 
 let activos        = [];     // fichas activas, sin aplicar corte
 let corte          = '';     // 'YYYY-MM-DD' guardado en RTDB __meta/corte
+/* Lotes de tarjetas: correlativo DESCENDENTE desde `desde` hasta `hasta` (ambos incluidos).
+   El último número entregado de cada lote se guarda en RTDB __meta/tarjetas/<lote>. */
+const LOTES = {
+  lima:    { nombre: 'Lima',          desde: 99229698, hasta: 99229646 },
+  general: { nombre: 'Demás sedes',   desde: 99230097, hasta: 99229699 },
+};
+/* estado por lote en RTDB __meta/tarjetas/<lote> = { ultima: n, liberadas: { "t<n>": true } }
+   - ultima:    último número tomado del correlativo
+   - liberadas: tarjetas devueltas al revertir; se reasignan antes de seguir el correlativo */
+let ultimasTarjetas = {};
+
+function estadoLote(raw) {
+  if (raw == null) return { ultima: null, liberadas: {} };
+  if (typeof raw === 'number') return { ultima: raw, liberadas: {} };
+  return { ultima: raw.ultima ?? null, liberadas: raw.liberadas ?? {} };
+}
+
+/* devuelta más antigua primero (número más alto, porque el correlativo baja) */
+function primeraLiberada(est) {
+  // claves con prefijo 't' para que RTDB nunca las convierta en array
+  const nums = Object.keys(est.liberadas).map(k => Number(String(k).replace(/^t/, ''))).filter(Number.isFinite);
+  return nums.length ? Math.max(...nums) : null;
+}
+
+function loteDe(p) {
+  return safe(p?.sede).toLowerCase() === 'lima' ? 'lima' : 'general';
+}
+
+function siguienteDe(lote, ultima) {
+  const L = LOTES[lote];
+  const sig = ultima == null ? L.desde : Number(ultima) - 1;
+  return sig < L.hasta ? null : sig;              // null = lote agotado
+}
+
+/* próxima tarjeta que se asignaría en el lote (devuelta o del correlativo) */
+function proximaDe(lote) {
+  const est = estadoLote(ultimasTarjetas[lote]);
+  return primeraLiberada(est) ?? siguienteDe(lote, est.ultima);
+}
+
+function restantesDe(lote) {
+  const est = estadoLote(ultimasTarjetas[lote]);
+  const sig = siguienteDe(lote, est.ultima);
+  const enCorrelativo = sig == null ? 0 : sig - LOTES[lote].hasta + 1;
+  return enCorrelativo + Object.keys(est.liberadas).length;
+}
 let fichasCargadas = false;
 let metaCargada    = false;
 let lastTotal      = null;
@@ -110,6 +147,11 @@ const btnConfirm    = document.getElementById('btnConfirm');
 const btnClearSel   = document.getElementById('btnClearSel');
 const hist          = document.getElementById('hist');
 const histQ         = document.getElementById('histQ');
+const resumenFiltro = document.getElementById('resumenFiltro');
+const nextTarjeta   = document.getElementById('nextTarjeta');
+const modalTarjeta  = document.getElementById('modalTarjeta');
+const tarjetaNumero = document.getElementById('tarjetaNumero');
+const tarjetaNombre = document.getElementById('tarjetaNombre');
 const corteFecha    = document.getElementById('corteFecha');
 const btnQuitarCorte = document.getElementById('btnQuitarCorte');
 const corteInfo     = document.getElementById('corteInfo');
@@ -137,18 +179,41 @@ function populateFilter(sel, values, placeholder) {
   if (prev) sel.value = prev;
 }
 
-function applyFilters() {
+/* personas (entregadas o no) que cumplen búsqueda + sede + categoría + área */
+function filtrados() {
   const qq   = qInput.value.toLowerCase();
   const sede = sedeFilter.value;
   const cat  = catFilter.value;
   const area = areaFilter.value;
 
   return people
-    .filter(p => !isDelivered(p.dni))
     .filter(p => !sede || p.sede      === sede)
     .filter(p => !cat  || p.categoria === cat)
     .filter(p => !area || p.area      === area)
     .filter(p => !qq   || `${p.dni} ${p.apellidos_nombres}`.toLowerCase().includes(qq));
+}
+
+function applyFilters() {
+  return filtrados().filter(p => !isDelivered(p.dni));
+}
+
+/* resumen de cantidades del filtro activo */
+function renderResumenFiltro() {
+  const grupo      = filtrados();
+  const entregados = grupo.filter(p => isDelivered(p.dni)).length;
+  const pendientes = grupo.length - entregados;
+  const hayFiltro  = !!(qInput.value.trim() || sedeFilter.value || catFilter.value || areaFilter.value);
+  const etiqueta   = hayFiltro
+    ? [sedeFilter.value, catFilter.value, areaFilter.value].filter(Boolean).join(' · ') || 'Búsqueda'
+    : 'Todos';
+  resumenFiltro.innerHTML = `
+    <span>${escHtml(etiqueta)}:</span>
+    <span class="chip">Total ${grupo.length}</span>
+    <span class="chip" style="color:var(--ok, #16a34a)">Entregados ${entregados}</span>
+    <span class="chip" style="color:var(--danger)">Pendientes ${pendientes}</span>
+    <span style="margin-left:auto;">Tarjetas disponibles:</span>
+    <span class="chip">${LOTES.general.nombre} ${restantesDe('general')}</span>
+    <span class="chip">${LOTES.lima.nombre} ${restantesDe('lima')}</span>`;
 }
 
 /* ══════════════════════════════════
@@ -166,6 +231,7 @@ function refreshMeta() {
 ══════════════════════════════════ */
 function searchPeople() {
   const arr = applyFilters();
+  renderResumenFiltro();
 
   if (!arr.length) {
     results.innerHTML = '<p style="text-align:center;padding:20px;color:var(--muted);font-size:0.85rem">Sin resultados.</p>';
@@ -179,8 +245,6 @@ function searchPeople() {
         <strong>${escHtml(p.apellidos_nombres || '(sin nombre)')}</strong>
         <span>
           ${escHtml(p.categoria || '—')} · Sede: ${escHtml(p.sede || '—')} · Área: ${escHtml(p.area || '—')}
-          · Talla: ${escHtml(p.tallaCasaca || '—')}
-          ${p.nacimiento ? ' · 🎂 ' + escHtml(fmtNacimiento(p.nacimiento)) : ''}
         </span>
       </div>
       <div style="display:flex; gap:10px; align-items:center">
@@ -217,30 +281,85 @@ function setSelected(p) {
     <span class="chip">NOMBRE</span>    <b>${escHtml(selected.apellidos_nombres)}</b>
     <span class="chip">CATEGORÍA</span> <b>${escHtml(selected.categoria || '—')}</b>
     <span class="chip">SEDE</span>      <b>${escHtml(selected.sede || '—')}</b>
-    <span class="chip">TALLA</span>     <b>${escHtml(selected.tallaCasaca || '—')}</b>
-    ${selected.nacimiento ? `<span class="chip">NACIÓ</span> <b>${escHtml(fmtNacimiento(selected.nacimiento))}</b>` : ''}
+    <span class="chip">ÁREA</span>      <b>${escHtml(selected.area || '—')}</b>
   `;
+  pintarSiguienteTarjeta();
   openModalConfirm();
 }
+
+function pintarSiguienteTarjeta() {
+  if (!selected) { nextTarjeta.textContent = '—'; return; }
+  const lote = loteDe(selected);
+  const sig  = proximaDe(lote);
+  nextTarjeta.textContent = sig == null
+    ? `Lote ${LOTES[lote].nombre} agotado`
+    : `${sig}  (${LOTES[lote].nombre}, quedan ${restantesDe(lote)})`;
+}
+
+/* Reserva el siguiente correlativo del lote de forma atómica (varios equipos a la vez no repiten número) */
+async function reservarTarjeta(lote) {
+  let tomada = null;
+  const res = await runTransaction(ref(rtdb, `${RTDB_PATH}/__meta/tarjetas/${lote}`), raw => {
+    const est = estadoLote(raw);
+    const liberada = primeraLiberada(est);
+    if (liberada != null) {                        // primero se reusan las devueltas
+      delete est.liberadas[`t${liberada}`];
+      tomada = liberada;
+    } else {
+      const sig = siguienteDe(lote, est.ultima);
+      if (sig == null) return;                     // undefined = abortar (lote agotado)
+      est.ultima = sig;
+      tomada = sig;
+    }
+    return { ultima: est.ultima, liberadas: est.liberadas };
+  });
+  if (!res.committed || tomada == null) throw new Error(`Se acabaron las tarjetas del lote ${LOTES[lote].nombre}.`);
+  return tomada;
+}
+
+/* devuelve una tarjeta al lote para reasignarla */
+async function liberarTarjeta(lote, numero) {
+  await runTransaction(ref(rtdb, `${RTDB_PATH}/__meta/tarjetas/${lote}`), raw => {
+    const est = estadoLote(raw);
+    est.liberadas[`t${numero}`] = true;
+    return { ultima: est.ultima, liberadas: est.liberadas };
+  });
+}
+
+function mostrarTarjeta(numero, nombre) {
+  tarjetaNumero.textContent = numero;
+  tarjetaNombre.textContent = nombre;
+  modalTarjeta.classList.add('open');
+}
+document.getElementById('btnCerrarTarjeta').addEventListener('click', () => modalTarjeta.classList.remove('open'));
 
 btnConfirm.addEventListener('click', async () => {
   if (btnConfirm.disabled) return;
   if (!selected)           return showToast('Selecciona una persona.');
   if (!sigStrokes.length)  return showToast('La firma es obligatoria.');
+  if (isDelivered(selected.dni)) {
+    closeModalConfirm();
+    return showToast('Esta persona ya recibió su tarjeta.');
+  }
 
   btnConfirm.disabled    = true;
   const oldText          = btnConfirm.textContent;
   btnConfirm.textContent = 'Confirmando...';
 
   try {
-    const firma = encodeStrokes() || null;
+    const firma   = encodeStrokes() || null;
+    const nombre  = selected.apellidos_nombres;
+    const lote    = loteDe(selected);
+    const tarjeta = await reservarTarjeta(lote);
     await set(ref(rtdb, `${RTDB_PATH}/${selected.dni}`), {
       entregado: true,
       timestamp: new Date().toISOString(),
       firma:     firma,
+      tarjeta:   tarjeta,
+      lote:      lote,
     });
     closeModalConfirm();
-    showToast('Entrega confirmada ✅');
+    mostrarTarjeta(tarjeta, nombre);
   } catch (err) {
     console.error(err);
     showToast('Error al confirmar: ' + (err.code ?? err.message));
@@ -266,6 +385,7 @@ function renderHistory() {
     .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))
     .filter(e => !term ||
       e.id.includes(term) ||
+      String(e.tarjeta ?? '') === term ||
       (peopleMap.get(e.id)?.apellidos_nombres ?? '').toLowerCase().includes(term)
     );
 
@@ -274,14 +394,13 @@ function renderHistory() {
     const p = peopleMap.get(e.id);
     return `
       <tr>
+        <td class="mono"><b>${escHtml(e.tarjeta ?? '—')}</b></td>
         <td class="mono">${escHtml(fmtFecha(e.timestamp))}</td>
         <td class="mono">${escHtml(p?.dni ?? e.id)}</td>
         <td>${escHtml(p?.apellidos_nombres ?? '—')}</td>
         <td>${escHtml(p?.categoria  ?? '—')}</td>
         <td>${escHtml(p?.sede       ?? '—')}</td>
         <td>${escHtml(p?.area       ?? '—')}</td>
-        <td class="mono">${escHtml(p?.tallaCasaca ?? '—')}</td>
-        <td class="mono">${escHtml(p?.nacimiento ? fmtNacimiento(p.nacimiento) : '—')}</td>
         <td style="white-space:nowrap; display:flex; gap:4px">
           <button class="btn" data-firma="${escHtml(e.id)}" title="Ver firma">✍</button>
           <button class="btn danger" data-undo="${escHtml(e.id)}">Revertir</button>
@@ -302,10 +421,29 @@ function renderHistory() {
     b.addEventListener('click', async () => {
       const p = peopleMap.get(b.dataset.undo);
       const quien = p ? p.apellidos_nombres : `DNI ${b.dataset.undo}`;
+      const entrega  = entregas[b.dataset.undo];
+      const nTarjeta = entrega?.tarjeta;
       if (!confirm(`¿Revertir entrega de ${quien}?`)) return;
+
+      let devuelta = false;
+      if (nTarjeta != null) {
+        devuelta = confirm(
+          `¿Devolvieron físicamente la tarjeta N° ${nTarjeta}?\n\n` +
+          `Aceptar = SÍ, la tarjeta vuelve a estar disponible y se asignará a la siguiente persona.\n` +
+          `Cancelar = NO, la tarjeta queda anulada y no se volverá a usar.`
+        );
+      }
+
       try {
+        // primero se quita la entrega; recién después se libera la tarjeta (nunca dos personas con el mismo número)
         await remove(ref(rtdb, `${RTDB_PATH}/${b.dataset.undo}`));
-        showToast('Revertido a pendiente.');
+        if (devuelta) {
+          const lote = entrega.lote ?? loteDe(p);
+          await liberarTarjeta(lote, nTarjeta);
+          showToast(`Revertido. La tarjeta N° ${nTarjeta} vuelve a estar disponible.`);
+        } else {
+          showToast(nTarjeta != null ? `Revertido. La tarjeta N° ${nTarjeta} quedó anulada.` : 'Revertido a pendiente.');
+        }
       } catch (err) {
         showToast('Error al revertir: ' + (err.code ?? err.message));
       }
@@ -368,30 +506,33 @@ document.getElementById('btnExportXlsx').addEventListener('click', () => {
   const consolidado = people.map(p => {
     const e = entregas[p.dni];
     return {
+      'N° Tarjeta':          e?.entregado && e.tarjeta != null ? e.tarjeta : '',
       'DNI':                 p.dni,
       'Apellidos y Nombres': p.apellidos_nombres,
       'Categoría':           p.categoria,
       'Sede':                p.sede,
       'Área':                p.area,
-      'Talla Casaca':        p.tallaCasaca,
-      'F. Nacimiento':       fmtNacimiento(p.nacimiento),
       'F. Registro':         fmtDia(p.registro),
       'Estado':             e?.entregado ? 'ENTREGADO' : 'PENDIENTE',
       'Fecha entrega':       e?.entregado && e.timestamp ? fmtFecha(e.timestamp) : '',
     };
   }).sort((a, b) => {
     if (a['Estado'] !== b['Estado']) return a['Estado'] === 'ENTREGADO' ? -1 : 1;
+    // entregados en orden de entrega (correlativo descendente); pendientes por nombre
+    if (a['Estado'] === 'ENTREGADO' && a['N° Tarjeta'] !== b['N° Tarjeta']) {
+      return (Number(b['N° Tarjeta']) || 0) - (Number(a['N° Tarjeta']) || 0);
+    }
     return a['Apellidos y Nombres'].localeCompare(b['Apellidos y Nombres'], 'es');
   });
 
   const ws = XLSX.utils.json_to_sheet(consolidado);
   ws['!cols'] = [
-    { wch: 12 }, { wch: 36 }, { wch: 16 }, { wch: 14 },
-    { wch: 22 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 20 },
+    { wch: 10 }, { wch: 12 }, { wch: 36 }, { wch: 16 }, { wch: 14 },
+    { wch: 22 }, { wch: 12 }, { wch: 12 }, { wch: 20 },
   ];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Consolidado');
-  XLSX.writeFile(wb, `Cumpleanos_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  XLSX.writeFile(wb, `Aguinaldo_${new Date().toISOString().slice(0, 10)}.xlsx`);
 });
 
 document.getElementById('btnReload').addEventListener('click', () => location.reload());
@@ -564,6 +705,8 @@ onAuthStateChanged(auth, async user => {
     const { __meta: meta, ...rest } = snap.val() ?? {};
     entregas    = rest;
     corte       = safe(meta?.corte);
+    ultimasTarjetas = meta?.tarjetas ?? {};
+    pintarSiguienteTarjeta();
     metaCargada = true;
     aplicarCorte();
   }, err => {
