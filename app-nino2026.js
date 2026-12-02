@@ -8,7 +8,7 @@ import { ref, onValue, set, remove, update, runTransaction } from 'https://www.g
        { nombre, genero, sede, categoria, area, departamento,
          hijos: { <hijoKey>: { nombres, apellidos, nacimiento, edad, genero, tipo } } }
    - Una entrega (y una tarjeta) por HIJO → RTDB <dniPadre>__<hijoKey>
-       { entregado, timestamp, firma, dni, hijo, hijoNombre, tarjeta?, lote?, exonerado? }
+       { entregado, timestamp, firma, dni, hijo, hijoNombre, tarjeta, lote }
 ══════════════════════════════════════════════════════════════════ */
 const RTDB_PATH     = 'eventos/nino2026';
 const PERSONAS_PATH = `${RTDB_PATH}/personas`;
@@ -177,10 +177,6 @@ async function liberarTarjeta(lote, numero) {
   });
 }
 
-/* DNIs de padre/madre exonerados de tarjeta: RTDB __meta/exonerados = { "<dni>": true } */
-let exonerados = new Set();
-const esExonerado = p => exonerados.has(safe(p?.dni));
-
 /* ══════════════════════════════════
    REFS DOM
 ══════════════════════════════════ */
@@ -265,7 +261,6 @@ function renderResumenFiltro() {
     <span class="chip">Hijos ${hijos.length}</span>
     <span class="chip" style="color:var(--ok)">Entregados ${entregados}</span>
     <span class="chip" style="color:var(--danger)">Pendientes ${hijos.length - entregados}</span>
-    ${exonerados.size ? `<span class="chip">Exonerados ${grupo.filter(esExonerado).length}</span>` : ''}
     ${tarjetasHTML}`;
 }
 
@@ -303,9 +298,7 @@ function searchPeople() {
     return `
     <div class="rowitem">
       <div class="who">
-        <strong>${escHtml(p.apellidos_nombres || '(sin nombre)')}
-          ${esExonerado(p) ? '<span class="chip" style="color:var(--danger); margin-left:6px;">Sin tarjeta</span>' : ''}
-        </strong>
+        <strong>${escHtml(p.apellidos_nombres || '(sin nombre)')}</strong>
         <span>
           ${escHtml(p.categoria || '—')} · Sede: ${escHtml(p.sede || '—')} · Área: ${escHtml(p.area || '—')}
           · <b>${p.hijos.length} hijo${p.hijos.length !== 1 ? 's' : ''}</b>${pend !== p.hijos.length ? ` (${pend} pendiente${pend !== 1 ? 's' : ''})` : ''}
@@ -360,7 +353,7 @@ function setSelected(p) {
         <input type="checkbox" value="${escHtml(h.id)}" ${ok ? 'disabled' : 'checked'} style="width:auto;" />
         <span><b>${escHtml(h.nombre || '(sin nombre)')}</b>
           ${detalle ? `<span style="color:var(--muted); font-size:12px;"> · ${detalle}</span>` : ''}
-          ${ok ? `<span style="color:var(--ok); font-size:12px;"> · ya entregado (${escHtml(entregas[h.id]?.tarjeta ?? 'sin tarjeta')})</span>` : ''}
+          ${ok ? `<span style="color:var(--ok); font-size:12px;"> · ya entregado (tarjeta ${escHtml(entregas[h.id]?.tarjeta ?? '—')})</span>` : ''}
         </span>
       </label>`;
   }).join('');
@@ -373,7 +366,6 @@ function pintarSiguienteTarjeta() {
   if (!selected) { nextTarjeta.textContent = '—'; return; }
   const n = hijosMarcados().length;
   if (!n)                    { nextTarjeta.textContent = 'Marca al menos un hijo'; return; }
-  if (esExonerado(selected)) { nextTarjeta.textContent = 'Exonerado — sin tarjeta'; return; }
   const lote = loteDe(selected);
   if (!lotesListos(lote))    { nextTarjeta.textContent = 'Rangos de tarjeta pendientes'; return; }
   const prox = proyectar(lote, n);
@@ -401,17 +393,17 @@ btnConfirm.addEventListener('click', async () => {
   if (!hijos.length)      return showToast('Marca al menos un hijo pendiente.');
   if (!sigStrokes.length) return showToast('La firma es obligatoria.');
 
-  const padre     = selected;
-  const exonerado = esExonerado(padre);
-  const lote      = loteDe(padre);
-  if (!exonerado && !lotesListos(lote)) return showToast('Aún no se configuraron los rangos de tarjetas de Niño 2026.');
+  const padre = selected;
+  const lote  = loteDe(padre);
+  if (!lotesListos(lote)) return showToast('Aún no se configuraron los rangos de tarjetas de Niño 2026.');
 
   btnConfirm.disabled    = true;
   const oldText          = btnConfirm.textContent;
   btnConfirm.textContent = 'Confirmando...';
 
   const firma     = encodeStrokes() || null;
-  const asignadas = [];
+  const asignadas    = [];
+  const yaEntregados = [];
   try {
     // una entrega (y una tarjeta) por hijo; si algo falla se conserva lo ya asignado
     for (const h of hijos) {
@@ -423,14 +415,25 @@ btnConfirm.addEventListener('click', async () => {
         hijo:       h.key,
         hijoNombre: h.nombre,
       };
-      if (exonerado) {
-        await set(ref(rtdb, `${RTDB_PATH}/${h.id}`), { ...base, exonerado: true });
-        asignadas.push({ hijo: h.nombre, tarjeta: 'Sin tarjeta' });
-      } else {
-        const tarjeta = await reservarTarjeta(lote);
-        await set(ref(rtdb, `${RTDB_PATH}/${h.id}`), { ...base, tarjeta, lote });
-        asignadas.push({ hijo: h.nombre, tarjeta });
+      const hijoRef = ref(rtdb, `${RTDB_PATH}/${h.id}`);
+
+      // 1. "Reservar" al hijo de forma atómica: si otro equipo ya lo entregó, se salta (no gasta tarjeta)
+      const claim = await runTransaction(hijoRef, actual => (actual?.entregado ? undefined : base));
+      if (!claim.committed) { yaEntregados.push(h.nombre); continue; }
+
+      // 2. Asignar su tarjeta; si falla, se libera al hijo para que siga pendiente
+      let tarjeta;
+      try {
+        tarjeta = await reservarTarjeta(lote);
+      } catch (err) {
+        await remove(hijoRef).catch(() => {});
+        throw err;
       }
+      await update(hijoRef, { tarjeta, lote });
+      asignadas.push({ hijo: h.nombre, tarjeta });
+    }
+    if (yaEntregados.length) {
+      showToast(`Ya entregado por otro equipo: ${yaEntregados.join(', ')} (no se usó tarjeta).`, 6000);
     }
     closeModalConfirm();
   } catch (err) {
@@ -447,48 +450,6 @@ btnConfirm.addEventListener('click', async () => {
 btnClearSel.addEventListener('click', closeModalConfirm);
 btnCloseModal.addEventListener('click', closeModalConfirm);
 modalConfirm.addEventListener('click', e => { if (e.target === modalConfirm) closeModalConfirm(); });
-
-/* ══════════════════════════════════
-   EXONERADOS (por DNI de padre / madre)
-══════════════════════════════════ */
-const modalExonerados = document.getElementById('modalExonerados');
-const txtExonerados   = document.getElementById('txtExonerados');
-const exoneradosInfo  = document.getElementById('exoneradosInfo');
-
-const parseDnis = texto => [...new Set(texto.split(/[\s,;]+/).map(normDni).filter(Boolean))];
-
-function infoExonerados() {
-  const dnis = parseDnis(txtExonerados.value);
-  const sinLista = dnis.filter(d => !padresMap.has(d)).length;
-  exoneradosInfo.textContent = `${dnis.length} DNI${dnis.length !== 1 ? 's' : ''}` +
-    (sinLista ? ` · ${sinLista} no está${sinLista !== 1 ? 'n' : ''} en la lista cargada` : '');
-}
-
-document.getElementById('btnExonerados').addEventListener('click', () => {
-  txtExonerados.value = [...exonerados].sort().join('\n');
-  infoExonerados();
-  modalExonerados.classList.add('open');
-});
-txtExonerados.addEventListener('input', infoExonerados);
-const cerrarExonerados = () => modalExonerados.classList.remove('open');
-document.getElementById('btnCerrarExonerados').addEventListener('click', cerrarExonerados);
-document.getElementById('btnCancelarExonerados').addEventListener('click', cerrarExonerados);
-
-document.getElementById('btnGuardarExonerados').addEventListener('click', async () => {
-  const dnis = parseDnis(txtExonerados.value);
-  const conTarjeta = dnis.filter(d => Object.values(entregas).some(e => e?.dni === d && e?.entregado && e?.tarjeta != null));
-  if (conTarjeta.length && !confirm(
-    `${conTarjeta.length} de estos DNIs ya recibieron tarjetas (${conTarjeta.slice(0, 5).join(', ')}${conTarjeta.length > 5 ? '…' : ''}).\n` +
-    `Sus entregas no cambian; la exoneración aplica solo a futuras entregas. ¿Guardar igual?`)) return;
-  try {
-    await set(ref(rtdb, `${RTDB_PATH}/__meta/exonerados`),
-      dnis.length ? Object.fromEntries(dnis.map(d => [d, true])) : null);
-    cerrarExonerados();
-    showToast(`Lista guardada: ${dnis.length} exonerado${dnis.length !== 1 ? 's' : ''}.`);
-  } catch (err) {
-    showToast('Error guardando exonerados: ' + (err.code ?? err.message));
-  }
-});
 
 /* ══════════════════════════════════
    HISTORIAL (una fila por hijo)
@@ -519,7 +480,7 @@ function renderHistory() {
 
   hist.innerHTML = rows.map(r => `
     <tr>
-      <td class="mono"><b>${r.e.exonerado ? 'Exonerado' : escHtml(r.e.tarjeta ?? '—')}</b></td>
+      <td class="mono"><b>${escHtml(r.e.tarjeta ?? '—')}</b></td>
       <td class="mono">${escHtml(fmtFecha(r.e.timestamp))}</td>
       <td class="mono">${escHtml(r.dni)}</td>
       <td>${escHtml(r.padreNom)}</td>
@@ -677,9 +638,7 @@ document.getElementById('btnExportXlsx').addEventListener('click', () => {
   const filas = padres.flatMap(p => p.hijos.map(h => {
     const e = entregas[h.id];
     return {
-      'N° Tarjeta':         e?.entregado
-                              ? (e.exonerado ? 'EXONERADO' : (e.tarjeta ?? ''))
-                              : (esExonerado(p) ? 'EXONERADO' : ''),
+      'N° Tarjeta':         e?.entregado ? (e.tarjeta ?? '') : '',
       'DNI padre/madre':    p.dni,
       'Padre / Madre':      p.apellidos_nombres,
       'Género padre/madre': p.genero,
@@ -892,7 +851,6 @@ onAuthStateChanged(auth, user => {
     hijosMap  = new Map(padres.flatMap(p => p.hijos.map(h => [h.id, { padre: p, hijo: h }])));
 
     ultimasTarjetas = meta?.tarjetas ?? {};
-    exonerados      = new Set(Object.keys(meta?.exonerados ?? {}));
 
     // si otro equipo entregó mientras el modal estaba abierto, refrescar la referencia del padre
     if (selected) selected = padresMap.get(selected.dni) ?? selected;

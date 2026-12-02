@@ -53,7 +53,6 @@
       <div class="header-actions" id="headerActions">
         <button id="btnCargarLista">Cargar lista (Excel)</button>
         <input type="file" id="fileLista" accept=".xlsx,.xls" style="display:none" />
-        <button id="btnExonerados">Exonerados</button>
         <button id="btnExportXlsx">Excel (.xlsx)</button>
         <button id="btnReload">Recargar</button>
         <button id="btnVolver">← Volver</button>
@@ -152,27 +151,6 @@
       <div class="confirm-actions" style="margin-top:14px;">
         <button class="btn primary" id="btnConfirm">Confirmar Entrega</button>
         <button class="btn"         id="btnClearSel">Cancelar</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL: Exonerados de tarjeta -->
-  <div id="modalExonerados" class="modal-overlay">
-    <div class="modal-box" style="max-width:440px;">
-      <div class="modal-head">
-        <h2>Exonerados de tarjeta</h2>
-        <button class="btn" id="btnCerrarExonerados" style="padding:6px 10px;">&#10005;</button>
-      </div>
-      <p style="font-size:12px; color:var(--muted); margin:0 0 8px;">
-        Pega los DNIs de <b>padre / madre</b> (uno por línea, o separados por coma / espacio). Sus hijos reciben la entrega
-        <b>sin tarjeta</b>: no se consume ningún correlativo.
-      </p>
-      <textarea id="txtExonerados" rows="10" style="width:100%; font-family:monospace; resize:vertical;"
-                placeholder="73451234&#10;40112233&#10;..."></textarea>
-      <p id="exoneradosInfo" style="font-size:12px; color:var(--muted); margin:6px 0 0;"></p>
-      <div style="margin-top:12px; display:flex; gap:10px; flex-wrap:wrap;">
-        <button class="btn primary" id="btnGuardarExonerados">Guardar lista</button>
-        <button class="btn" id="btnCancelarExonerados">Cancelar</button>
       </div>
     </div>
   </div>
