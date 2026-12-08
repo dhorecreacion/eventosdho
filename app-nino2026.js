@@ -8,7 +8,7 @@ import { ref, onValue, set, remove, update, runTransaction } from 'https://www.g
        { nombre, genero, sede, categoria, area, departamento,
          hijos: { <hijoKey>: { nombres, apellidos, nacimiento, edad, genero, tipo } } }
    - Una entrega (y una tarjeta) por HIJO → RTDB <dniPadre>__<hijoKey>
-       { entregado, timestamp, firma, dni, hijo, hijoNombre, tarjeta, lote }
+       { entregado, timestamp, dni, hijo, hijoNombre, tarjeta, lote }   (sin firma: solo check de entrega)
 ══════════════════════════════════════════════════════════════════ */
 const RTDB_PATH     = 'eventos/nino2026';
 const PERSONAS_PATH = `${RTDB_PATH}/personas`;
@@ -202,6 +202,7 @@ const nextTarjeta    = document.getElementById('nextTarjeta');
 const modalTarjeta   = document.getElementById('modalTarjeta');
 const tarjetaNombre  = document.getElementById('tarjetaNombre');
 const tarjetaLista   = document.getElementById('tarjetaLista');
+const chkEntrega     = document.getElementById('chkEntrega');
 
 /* ══════════════════════════════════
    TOAST
@@ -325,7 +326,7 @@ function openModalConfirm()  { modalConfirm.classList.add('open'); }
 function closeModalConfirm() {
   modalConfirm.classList.remove('open');
   selected = null;
-  clearSigCanvas();
+  chkEntrega.checked = false;
   hijosChecklist.innerHTML   = '';
   selectedPill.style.display = 'none';
   selectedHint.textContent   = 'Selecciona un padre / madre de la lista.';
@@ -338,7 +339,8 @@ function setSelected(p) {
   selected = p ?? null;
   if (!selected) { closeModalConfirm(); return; }
   selectedPill.style.display = 'flex';
-  selectedHint.textContent   = 'Marca los hijos que reciben hoy y recoge la firma.';
+  selectedHint.textContent   = 'Marca los hijos que reciben hoy y confirma la entrega.';
+  chkEntrega.checked = false;
   selectedPill.innerHTML = `
     <span class="chip">DNI</span>         <b>${escHtml(selected.dni)}</b>
     <span class="chip">PADRE/MADRE</span> <b>${escHtml(selected.apellidos_nombres)}</b>
@@ -391,7 +393,7 @@ btnConfirm.addEventListener('click', async () => {
   if (!selected)          return showToast('Selecciona un padre / madre.');
   const hijos = hijosMarcados().filter(h => !hijoEntregado(h));
   if (!hijos.length)      return showToast('Marca al menos un hijo pendiente.');
-  if (!sigStrokes.length) return showToast('La firma es obligatoria.');
+  if (!chkEntrega.checked) return showToast('Marca el check de entrega para confirmar.');
 
   const padre = selected;
   const lote  = loteDe(padre);
@@ -401,7 +403,6 @@ btnConfirm.addEventListener('click', async () => {
   const oldText          = btnConfirm.textContent;
   btnConfirm.textContent = 'Confirmando...';
 
-  const firma     = encodeStrokes() || null;
   const asignadas    = [];
   const yaEntregados = [];
   try {
@@ -410,7 +411,6 @@ btnConfirm.addEventListener('click', async () => {
       const base = {
         entregado:  true,
         timestamp:  new Date().toISOString(),
-        firma,
         dni:        padre.dni,
         hijo:       h.key,
         hijoNombre: h.nombre,
@@ -488,17 +488,9 @@ function renderHistory() {
       <td class="mono">${escHtml(r.hijo?.edad || '—')}</td>
       <td>${escHtml(r.padre?.sede || '—')}</td>
       <td style="white-space:nowrap; display:flex; gap:4px">
-        <button class="btn" data-firma="${escHtml(r.id)}" title="Ver firma">✍</button>
         <button class="btn danger" data-undo="${escHtml(r.id)}">Revertir</button>
       </td>
     </tr>`).join('');
-
-  hist.querySelectorAll('[data-firma]').forEach(b => {
-    b.addEventListener('click', () => {
-      const d = datosEntrega(b.dataset.firma, entregas[b.dataset.firma]);
-      openFirmaModal(entregas[b.dataset.firma]?.firma ?? null, `${d.padreNom} (${d.hijoNom})`);
-    });
-  });
 
   hist.querySelectorAll('[data-undo]').forEach(b => {
     b.addEventListener('click', async () => {
@@ -677,137 +669,6 @@ document.getElementById('btnExportXlsx').addEventListener('click', () => {
 
 document.getElementById('btnReload').addEventListener('click', () => location.reload());
 document.getElementById('btnVolver').addEventListener('click', () => { location.href = 'parrilla.html'; });
-
-/* ══════════════════════════════════
-   FIRMA CANVAS
-══════════════════════════════════ */
-const sigCanvas   = document.getElementById('sigCanvas');
-const sigCtx      = sigCanvas.getContext('2d');
-const sigHint     = document.getElementById('sigHint');
-const btnClearSig = document.getElementById('btnClearSig');
-
-sigCtx.lineWidth = 2; sigCtx.lineCap = 'round';
-sigCtx.lineJoin  = 'round'; sigCtx.strokeStyle = '#0f172a';
-
-let sigStrokes = [], sigCurrent = null, sigDrawing = false, resizeTimer;
-
-function resizeSigCanvas() {
-  sigCanvas.width  = sigCanvas.offsetWidth  || 400;
-  sigCanvas.height = sigCanvas.offsetHeight || 130;
-  sigCtx.lineWidth = 2; sigCtx.lineCap = 'round';
-  sigCtx.lineJoin  = 'round'; sigCtx.strokeStyle = '#0f172a';
-  redrawSig();
-}
-
-function getPos(e) {
-  const r   = sigCanvas.getBoundingClientRect();
-  const src = e.touches ? e.touches[0] : e;
-  return {
-    x: Math.round(((src.clientX - r.left) / r.width)  * sigCanvas.width),
-    y: Math.round(((src.clientY - r.top)  / r.height) * sigCanvas.height),
-  };
-}
-
-function drawPoint(x, y) {
-  sigCtx.lineTo(x, y); sigCtx.stroke();
-  sigCtx.beginPath(); sigCtx.moveTo(x, y);
-}
-
-function redrawSig() {
-  sigCtx.clearRect(0, 0, sigCanvas.width, sigCanvas.height);
-  for (const stroke of sigStrokes) {
-    if (!stroke.length) continue;
-    sigCtx.beginPath(); sigCtx.moveTo(stroke[0].x, stroke[0].y);
-    for (let i = 1; i < stroke.length; i++) drawPoint(stroke[i].x, stroke[i].y);
-  }
-}
-
-function clearSigCanvas() {
-  sigStrokes = []; sigCurrent = null;
-  sigCtx.clearRect(0, 0, sigCanvas.width, sigCanvas.height);
-  sigHint.style.display = '';
-}
-
-function encodeStrokes() {
-  if (!sigStrokes.length) return '';
-  const W = sigCanvas.width || 400, H = sigCanvas.height || 130;
-  return sigStrokes.filter(s => s.length)
-    .map(s => s.map(p => `${Math.round((p.x / W) * 999)},${Math.round((p.y / H) * 999)}`).join(','))
-    .join('|');
-}
-
-function decodeAndDraw(code, canvas) {
-  if (!code) return;
-  const ctx = canvas.getContext('2d');
-  const W = canvas.width, H = canvas.height;
-  ctx.clearRect(0, 0, W, H);
-  ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#0f172a';
-  for (const stroke of code.split('|')) {
-    const nums = stroke.split(',').map(Number);
-    if (nums.length < 2) continue;
-    ctx.beginPath(); ctx.moveTo((nums[0] / 999) * W, (nums[1] / 999) * H);
-    for (let i = 2; i + 1 < nums.length; i += 2) {
-      ctx.lineTo((nums[i] / 999) * W, (nums[i + 1] / 999) * H);
-      ctx.stroke(); ctx.beginPath();
-      ctx.moveTo((nums[i] / 999) * W, (nums[i + 1] / 999) * H);
-    }
-  }
-}
-
-sigCanvas.addEventListener('mousedown', e => {
-  sigDrawing = true; const pos = getPos(e);
-  sigCurrent = [pos]; sigCtx.beginPath(); sigCtx.moveTo(pos.x, pos.y);
-  sigHint.style.display = 'none';
-});
-sigCanvas.addEventListener('mousemove', e => {
-  if (!sigDrawing) return; const pos = getPos(e);
-  sigCurrent.push(pos); drawPoint(pos.x, pos.y);
-});
-window.addEventListener('mouseup', () => {
-  if (!sigDrawing) return;
-  if (sigCurrent?.length) { sigStrokes.push(sigCurrent); sigCurrent = null; }
-  sigDrawing = false;
-});
-sigCanvas.addEventListener('touchstart', e => {
-  e.preventDefault(); sigDrawing = true; const pos = getPos(e);
-  sigCurrent = [pos]; sigCtx.beginPath(); sigCtx.moveTo(pos.x, pos.y);
-  sigHint.style.display = 'none';
-}, { passive: false });
-sigCanvas.addEventListener('touchmove', e => {
-  e.preventDefault(); if (!sigDrawing) return; const pos = getPos(e);
-  sigCurrent.push(pos); drawPoint(pos.x, pos.y);
-}, { passive: false });
-sigCanvas.addEventListener('touchend', () => {
-  if (sigCurrent?.length) { sigStrokes.push(sigCurrent); sigCurrent = null; }
-  sigDrawing = false;
-});
-btnClearSig.addEventListener('click', clearSigCanvas);
-window.addEventListener('resize', () => {
-  clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(resizeSigCanvas, 120);
-});
-setTimeout(resizeSigCanvas, 50);
-
-/* ══════════════════════════════════
-   MODAL VER FIRMA
-══════════════════════════════════ */
-const modalFirma       = document.getElementById('modalFirma');
-const modalFirmaTitulo = document.getElementById('modalFirmaTitulo');
-const sigViewCanvas    = document.getElementById('sigViewCanvas');
-
-function openFirmaModal(code, nombre) {
-  modalFirmaTitulo.textContent = `Firma de ${nombre}`;
-  modalFirma.classList.add('open');
-  setTimeout(() => {
-    sigViewCanvas.width  = sigViewCanvas.offsetWidth  || 440;
-    sigViewCanvas.height = sigViewCanvas.offsetHeight || 180;
-    decodeAndDraw(code, sigViewCanvas);
-  }, 30);
-}
-
-document.getElementById('btnCloseModalFirma').addEventListener('click',  () => modalFirma.classList.remove('open'));
-document.getElementById('btnCloseModalFirma2').addEventListener('click', () => modalFirma.classList.remove('open'));
-modalFirma.addEventListener('click', e => { if (e.target === modalFirma) modalFirma.classList.remove('open'); });
 
 /* ══════════════════════════════════
    HAMBURGER

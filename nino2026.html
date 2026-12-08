@@ -22,7 +22,6 @@
     input:focus,
     select:focus        { box-shadow: 0 0 0 3px rgba(240, 138, 36, 0.18); }
     .chip               { border-color: rgba(240, 138, 36, 0.3); }
-    .sig-wrap           { border-color: rgba(240, 138, 36, 0.4); }
     footer              { border-top-color: rgba(240, 138, 36, 0.25); }
   </style>
 </head>
@@ -133,14 +132,11 @@
       <label style="margin-top:14px;">Hijos a entregar</label>
       <div id="hijosChecklist" style="display:flex; flex-direction:column; gap:6px; margin-top:6px;"></div>
 
-      <label style="margin-top:14px;">Firma del padre / madre</label>
-      <div class="sig-wrap">
-        <canvas id="sigCanvas"></canvas>
-        <span class="sig-hint" id="sigHint">Firme aquí</span>
-        <div class="sig-actions">
-          <button class="btn" id="btnClearSig" style="padding:4px 10px; font-size:11px;">Borrar firma</button>
-        </div>
-      </div>
+      <label style="margin-top:14px; display:flex; gap:10px; align-items:center; padding:12px;
+                    border:2px solid var(--blue); border-radius:10px; background:var(--blue-lt); cursor:pointer;">
+        <input type="checkbox" id="chkEntrega" style="width:22px; height:22px; margin:0; flex-shrink:0;" />
+        <span style="font-weight:700;">Confirmo que se entregaron las tarjetas al padre / madre</span>
+      </label>
 
       <div style="margin-top:14px; padding:10px 12px; border-radius:10px; border:1px dashed var(--border);
                   display:flex; align-items:center; justify-content:space-between; gap:10px;">
@@ -162,20 +158,6 @@
       <p id="tarjetaNombre" style="margin:2px 0 10px; font-size:15px; font-weight:700;"></p>
       <div id="tarjetaLista" style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px; text-align:left;"></div>
       <button class="btn primary" id="btnCerrarTarjeta" style="width:100%;">Listo</button>
-    </div>
-  </div>
-
-  <!-- MODAL: Ver Firma -->
-  <div id="modalFirma" class="modal-overlay">
-    <div class="modal-sig-box">
-      <div class="modal-head">
-        <h2 id="modalFirmaTitulo">Firma de —</h2>
-        <button class="btn" id="btnCloseModalFirma" style="padding:6px 10px;">&#10005;</button>
-      </div>
-      <canvas id="sigViewCanvas" width="440" height="180"></canvas>
-      <div style="margin-top:12px; display:flex; justify-content:flex-end;">
-        <button class="btn" id="btnCloseModalFirma2">Cerrar</button>
-      </div>
     </div>
   </div>
 
