@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="logo-dho.ico" type="image/x-icon" />
+  <title>Confirmación de Entrega de brazaletes · Navidad DinoPark 2026</title>
+  <link rel="stylesheet" href="estilos.css" />
+  <style>
+    /* Tema naranja/coral para diferenciarlo de los demás eventos (azul) */
+    :root {
+      --blue:    #f08a24;
+      --blue-dk: #d6700c;
+      --blue-lt: #fde8d2;
+      --gray:    #f6c445;
+      --bg:      #fbf3ea;
+      --panel2:  #fdf4ea;
+      --border:  rgba(240, 138, 36, 0.22);
+    }
+    .site-header        { border-bottom-color: rgba(240, 138, 36, 0.3); box-shadow: 0 2px 10px rgba(240, 138, 36, 0.14); }
+    .brand-divider      { background: rgba(240, 138, 36, 0.35); }
+    input:focus,
+    select:focus,
+    textarea:focus      { box-shadow: 0 0 0 3px rgba(240, 138, 36, 0.18); }
+    .chip               { border-color: rgba(240, 138, 36, 0.3); }
+    footer              { border-top-color: rgba(240, 138, 36, 0.25); }
+
+    .braz-grid    { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-top:12px; }
+    .braz-box     { border:1px solid var(--border); border-radius:10px; padding:10px; text-align:center; background:var(--panel2); }
+    .braz-box > span { display:block; font-size:12px; color:var(--muted); margin-bottom:6px; }
+    .braz-box small  { display:block; font-size:11px; color:var(--muted); margin-top:6px; }
+    .braz-total   { border:2px solid var(--blue); background:var(--blue-lt); display:flex; flex-direction:column; justify-content:center; }
+    .braz-total b { font-size:2rem; line-height:1.1; color:var(--blue-dk); }
+    .braz-num     { display:block; font-size:1.6rem; line-height:1.1; }
+    .stepper      { display:flex; align-items:center; justify-content:center; gap:6px; }
+    .stepper button { width:32px; height:32px; padding:0; font-size:18px; font-weight:700; }
+    .stepper input  { width:56px; text-align:center; font-size:1.3rem; font-weight:700; padding:4px; }
+    .check-row    { display:flex; gap:10px; align-items:center; margin:0; cursor:pointer; font-weight:400; }
+    .check-row input { width:20px; height:20px; margin:0; flex-shrink:0; }
+    .tag-manual   { color:var(--blue-dk); border-color:var(--blue); }
+    .row-acciones { display:flex; gap:10px; align-items:center; }
+
+    /* ── Móvil ── */
+    @media (max-width: 600px) {
+      /* fila de la lista: DNI arriba, Elegir / Eliminar lado a lado a todo el ancho */
+      .row-acciones           { width:100%; flex-wrap:wrap; gap:8px; }
+      .row-acciones .mono     { width:100%; }
+      .row-acciones .btn      { flex:1; width:auto; padding:10px; }
+      /* contadores táctiles que entran en 2 columnas (pantallas de 360px) */
+      .braz-box               { padding:8px 6px; }
+      .stepper                { gap:4px; }
+      .stepper button         { width:38px; height:38px; font-size:20px; }
+      .stepper input          { width:44px; font-size:1.2rem; padding:4px 2px; }
+      .braz-total b           { font-size:1.7rem; }
+      /* historial: 10 columnas → desplazamiento horizontal legible */
+      .tablewrap table        { min-width:860px; }
+      /* contador superior más compacto */
+      #cntEntregados, #cntQuedan { font-size:1.8rem; }
+      /* evita el zoom automático de iPhone al escribir (necesita 16px) */
+      #q, #histQ, #txtComentario, #nvDni, #nvNombre, #nvArea, #nvCelular { font-size:16px; }
+    }
+    @media (max-width: 520px) { .braz-grid { grid-template-columns:1fr 1fr; } .braz-total { grid-column:1 / -1; } }
+  </style>
+</head>
+
+<body>
+
+  <header class="site-header">
+    <div class="header-inner">
+
+      <div class="header-top-row">
+        <div class="brand">
+          <div class="header-logos">
+            <img src="logo-bateas.png" alt="Bateas" />
+            <img src="logo-dho.png"    alt="DHO" />
+          </div>
+          <div class="brand-divider"></div>
+          <div class="brand-text">
+            <h1>Entrega de brazaletes</h1>
+            <p>Navidad DinoPark 2026</p>
+          </div>
+        </div>
+
+        <button class="hamburger" id="btnHamburger" aria-label="Menú" aria-expanded="false">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+
+      <div class="header-actions" id="headerActions">
+        <button id="btnCargarLista">Cargar lista (Excel)</button>
+        <input type="file" id="fileLista" accept=".xlsx,.xls" style="display:none" />
+        <button id="btnExportXlsx">Excel (.xlsx)</button>
+        <button id="btnReload">Recargar</button>
+        <button id="btnVolver">← Volver</button>
+      </div>
+
+    </div>
+  </header>
+
+  <main class="wrap">
+
+    <!-- Contador de brazaletes -->
+    <section class="card" style="margin-bottom:18px;">
+      <div style="display:flex; flex-wrap:wrap; align-items:center; gap:16px;">
+        <div style="flex:1; min-width:220px;">
+          <div style="font-size:12px; font-weight:700; color:var(--muted);">BRAZALETES ENTREGADOS</div>
+          <div style="font-size:2.2rem; font-weight:800; line-height:1.1; color:var(--blue-dk);">
+            <span id="cntEntregados">0</span>
+            <span style="font-size:1.1rem; color:var(--muted); font-weight:600;">de <span id="cntStock">410</span></span>
+          </div>
+          <div style="height:10px; background:var(--blue-lt); border-radius:6px; overflow:hidden; margin-top:8px;">
+            <div id="cntBarra" style="height:100%; width:0; background:var(--blue); transition:width .3s;"></div>
+          </div>
+          <div id="cntDetalle" style="font-size:12px; color:var(--muted); margin-top:6px;"></div>
+        </div>
+        <div style="text-align:center; min-width:120px;">
+          <div style="font-size:12px; font-weight:700; color:var(--muted);">QUEDAN</div>
+          <div id="cntQuedan" style="font-size:2.2rem; font-weight:800; line-height:1.1; color:var(--ok);">410</div>
+          <button class="btn" id="btnEditarStock" style="margin-top:6px; padding:4px 10px; font-size:12px;">Cambiar total</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pendientes -->
+    <section class="card">
+      <div class="cardhead">
+        <h2>Colaboradores pendientes</h2>
+        <div class="meta" id="peopleMeta">cargando...</div>
+      </div>
+
+      <label for="q">Buscar colaborador (DNI o nombre)</label>
+      <div style="display:flex; gap:8px; align-items:stretch; flex-wrap:wrap;">
+        <input id="q" placeholder="Ej: 02417054 / Alcides Aique..." autocomplete="off" style="flex:1; min-width:200px;" />
+        <button class="btn primary" id="btnNuevaPersona" style="white-space:nowrap;">+ Agregar persona</button>
+      </div>
+
+      <div class="filters-grid">
+        <select id="areaFilter"><option value="">Todas las áreas</option></select>
+      </div>
+
+      <div id="resumenFiltro" style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;
+                                     margin-top:10px; font-size:13px; color:var(--muted);"></div>
+
+      <div class="results">
+        <div class="list" id="results"></div>
+      </div>
+
+      <div class="toast" id="toast"></div>
+    </section>
+
+    <!-- Historial -->
+    <section class="card" style="margin-top:18px;">
+      <div class="cardhead">
+        <h2>Historial de entregas</h2>
+        <div class="meta" id="delMeta">0 entregas</div>
+      </div>
+      <input id="histQ" placeholder="Buscar por DNI o nombre..." style="margin-bottom:10px;" />
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>DNI</th>
+              <th>Colaborador</th>
+              <th>Área</th>
+              <th>Niños</th>
+              <th>Adultos</th>
+              <th>Brazaletes</th>
+              <th>Adicionales</th>
+              <th>Comentario</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="hist"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MODAL: Entregar brazaletes -->
+  <div id="modalConfirm" class="modal-overlay">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h2>Entregar brazaletes</h2>
+        <button class="btn" id="btnCloseModalConfirm" style="padding:6px 10px;">&#10005;</button>
+      </div>
+
+      <div id="selectedPill" class="pill"></div>
+
+      <!-- Lo cargado en la lista (Excel) -->
+      <div id="tituloLista" style="margin-top:12px; font-size:12px; font-weight:700; color:var(--muted);">BRAZALETES SEGÚN LA LISTA CARGADA</div>
+      <div class="braz-grid" style="margin-top:6px;">
+        <div class="braz-box">
+          <span>Niños</span>
+          <b class="braz-num" id="bNinosLista">0</b>
+          <div class="stepper" id="stNinosM" style="display:none;">
+            <button class="btn" type="button" data-step="lninos" data-delta="-1">−</button>
+            <input type="number" id="inpNinosM" min="0" step="1" inputmode="numeric" value="0" />
+            <button class="btn" type="button" data-step="lninos" data-delta="1">+</button>
+          </div>
+        </div>
+        <div class="braz-box">
+          <span>Adultos</span>
+          <b class="braz-num" id="bAdultosLista">0</b>
+          <div class="stepper" id="stAdultosM" style="display:none;">
+            <button class="btn" type="button" data-step="ladultos" data-delta="-1">−</button>
+            <input type="number" id="inpAdultosM" min="0" max="2" step="1" inputmode="numeric" value="0" />
+            <button class="btn" type="button" data-step="ladultos" data-delta="1">+</button>
+          </div>
+          <small id="notaAdultosLista"></small>
+        </div>
+        <div class="braz-box braz-total">
+          <span>Total brazaletes</span>
+          <b id="bTotal">0</b>
+          <small id="detTotal"></small>
+        </div>
+      </div>
+
+      <!-- Personas adicionales -->
+      <label class="check-row" style="margin-top:14px; padding:10px 12px; border:1px dashed var(--blue); border-radius:10px;">
+        <input type="checkbox" id="chkAdicional" />
+        <span><b>Trae personas adicionales</b><br>
+          <small style="color:var(--muted)">Solo se anota para el reporte; no se entregan brazaletes por ellos.</small></span>
+      </label>
+      <div id="boxAdicional" class="braz-grid" style="display:none; grid-template-columns:1fr 1fr; margin-top:8px;">
+        <div class="braz-box">
+          <span>Niños adicionales</span>
+          <div class="stepper">
+            <button class="btn" type="button" data-step="ninos" data-delta="-1">−</button>
+            <input type="number" id="inpNinosAd" min="0" step="1" inputmode="numeric" value="0" />
+            <button class="btn" type="button" data-step="ninos" data-delta="1">+</button>
+          </div>
+        </div>
+        <div class="braz-box">
+          <span>Adultos adicionales</span>
+          <div class="stepper">
+            <button class="btn" type="button" data-step="adultos" data-delta="-1">−</button>
+            <input type="number" id="inpAdultosAd" min="0" step="1" inputmode="numeric" value="0" />
+            <button class="btn" type="button" data-step="adultos" data-delta="1">+</button>
+          </div>
+        </div>
+      </div>
+
+      <label for="txtComentario" style="margin-top:14px;">Comentarios <span style="color:var(--muted); font-weight:400">(opcional)</span></label>
+      <textarea id="txtComentario" rows="2" style="width:100%; resize:vertical;" placeholder="Ej: vino con la abuela, un niño no asistió..."></textarea>
+
+      <label class="check-row" style="margin-top:14px; padding:12px; border:2px solid var(--blue); border-radius:10px; background:var(--blue-lt);">
+        <input type="checkbox" id="chkEntrega" />
+        <span style="font-weight:700;">Confirmo que se entregaron los brazaletes</span>
+      </label>
+
+      <div class="confirm-actions" style="margin-top:14px;">
+        <button class="btn primary" id="btnConfirm">Confirmar Entrega</button>
+        <button class="btn"         id="btnClearSel">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Agregar persona -->
+  <div id="modalNueva" class="modal-overlay">
+    <div class="modal-box" style="max-width:440px;">
+      <div class="modal-head">
+        <h2>Agregar persona</h2>
+        <button class="btn" id="btnCerrarNueva" style="padding:6px 10px;">&#10005;</button>
+      </div>
+      <p style="font-size:12px; color:var(--muted); margin:0 0 6px;">
+        Para colaboradores que no están en la lista cargada. Al guardar se abre su entrega.
+      </p>
+
+      <label for="nvDni">DNI <span style="color:var(--danger)">*</span></label>
+      <input id="nvDni" inputmode="numeric" placeholder="Ej: 02417054" autocomplete="off" />
+
+      <label for="nvNombre" style="margin-top:10px;">Nombres y apellidos <span style="color:var(--danger)">*</span></label>
+      <input id="nvNombre" placeholder="Ej: Juan Pérez Quispe" autocomplete="off" />
+
+      <label for="nvArea" style="margin-top:10px;">Área</label>
+      <input id="nvArea" list="areasList" placeholder="Ej: Geología" autocomplete="off" />
+      <datalist id="areasList"></datalist>
+
+      <label for="nvCelular" style="margin-top:10px;">Celular</label>
+      <input id="nvCelular" inputmode="tel" placeholder="Ej: 987654321" autocomplete="off" />
+
+      <p id="nvError" style="display:none; font-size:12px; color:var(--danger); margin:10px 0 0;"></p>
+
+      <div style="margin-top:14px; display:flex; gap:10px; flex-wrap:wrap;">
+        <button class="btn primary" id="btnGuardarNueva">Guardar y entregar</button>
+        <button class="btn" id="btnCancelarNueva">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <span>
+      &copy; 2026 Calidad de Vida &mdash;
+      Direcci&oacute;n de Desarrollo Humano y Organizacional.
+      Todos los derechos reservados.
+    </span>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script type="module" src="app-dinonino.js"></script>
+
+</body>
+</html>
